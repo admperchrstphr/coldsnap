@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_ai/firebase_ai.dart';
-import 'ocr_models.dart';
 
 /// AI-powered OCR service using Firebase AI (Vertex AI + Google AI Studio) via Gemini
 ///
@@ -19,12 +18,12 @@ class VertexAiOcrService {
   /// Initialize the service using Firebase AI (Vertex AI backend)
   /// Call this once after Firebase.initializeApp()
   /// Requires: Firebase project with Vertex AI API enabled, App Check, billing enabled
-  void initialize({String model = 'gemini-1.5-flash'}) {
+  void initialize() {
     if (_initialized) return;
 
     final vertexAI = FirebaseAI.vertexAI();
     _model = vertexAI.generativeModel(
-      model: model,
+      model: 'gemini-3.6-flash',
       generationConfig: GenerationConfig(
         temperature: 0.1,
         maxOutputTokens: 4096,
@@ -38,12 +37,12 @@ class VertexAiOcrService {
   /// Call this once after Firebase.initializeApp()
   /// Uses Firebase project's API key (from google-services.json / GoogleService-Info.plist)
   /// No billing required, but subject to Gemini Developer API limits
-  void initializeWithGoogleAi({String model = 'gemini-1.5-flash'}) {
+  void initializeWithGoogleAi() {
     if (_initialized) return;
 
     final googleAI = FirebaseAI.googleAI();
     _model = googleAI.generativeModel(
-      model: model,
+      model: 'gemini-3.6-flash',
       generationConfig: GenerationConfig(
         temperature: 0.1,
         maxOutputTokens: 4096,
@@ -212,15 +211,15 @@ class VertexExtractedProduct {
     this.rawText = '',
   });
 
-  /// Convert to the shared LegacyExtractedProduct format for compatibility
+  /// Convert to the existing ExtractedProduct format for compatibility
   /// with the OCR review screen (now includes price)
   LegacyExtractedProduct toLegacy() {
     return LegacyExtractedProduct(
+      rawText: rawText,
       name: name,
       quantity: quantity,
       price: price,
       confidence: confidence,
-      rawText: rawText,
     );
   }
 
@@ -247,3 +246,20 @@ class VertexExtractedProduct {
   }
 }
 
+/// Legacy product format used by the OCR review screen
+/// (now includes price for editing in review screen)
+class LegacyExtractedProduct {
+  final String name;
+  final int quantity;
+  final double? price;
+  final double confidence;
+  final String rawText;
+
+  LegacyExtractedProduct({
+    required this.name,
+    required this.quantity,
+    this.price,
+    required this.confidence,
+    this.rawText = '',
+  });
+}

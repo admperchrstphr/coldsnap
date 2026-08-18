@@ -4,7 +4,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../models/product.dart';
 import '../../inventory/data/product_repository.dart';
-import '../data/ocr_models.dart';
+import '../data/vertex_ai_ocr_service.dart';
 
 /// OCR Review screen - review and correct AI-extracted products
 /// User can edit product names and quantities before saving to inventory

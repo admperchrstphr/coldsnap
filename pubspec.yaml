@@ -25,8 +25,6 @@ dependencies:
   firebase_ai: ^3.11.0        # Firebase AI (Vertex AI via Firebase) - uses Firebase project credentials
   google_generative_ai: ^0.4.6  # Google AI Studio (Gemini API) - uses API key, no billing needed
   firebase_app_check: ^0.4.3  # App Check - required for Firebase AI
-  # ML Kit on-device OCR (free fallback)
-  google_mlkit_text_recognition: ^0.14.0
   # Camera & Images
   image_picker: ^1.1.2
   image: ^4.3.0
