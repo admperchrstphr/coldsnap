@@ -1,0 +1,25 @@
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "coldsnap-f87ad",
+          "appId": "1:304377873257:android:0e9db7826e0cdf25e473f8",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "coldsnap-f87ad",
+          "configurations": {
+            "android": "1:304377873257:android:0e9db7826e0cdf25e473f8"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  }
+}

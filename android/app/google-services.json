@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "304377873257",
+    "project_id": "coldsnap-f87ad",
+    "storage_bucket": "coldsnap-f87ad.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:304377873257:android:0e9db7826e0cdf25e473f8",
+        "android_client_info": {
+          "package_name": "com.example.coldsnap"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDqhq4B5R3rmp-OoRkuorkm1rxw_7eyWjE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

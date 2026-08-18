@@ -1,0 +1,38 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(flutter pub *)",
+      "mcp__ide__getDiagnostics",
+      "Bash(flutter doctor *)",
+      "Bash(dart pub *)",
+      "Bash(flutterfire configure *)",
+      "Bash(firebase login:list *)",
+      "Bash(firebase projects:list *)",
+      "Bash(flutter analyze *)",
+      "Bash(dart compile *)",
+      "Bash(flutter build *)",
+      "Bash(dart doc *)",
+      "Bash(python -c \"import sys, json; data=json.load\\(sys.stdin\\); [print\\(p['rootUri'], p['packageUri']\\) for p in data['packages'] if p['name']=='flutter_local_notifications']\")",
+      "Bash(keytool -list -v -keystore \"%USERPROFILE%\\\\.android\\\\debug.keystore\" -alias androiddebugkey -storepass android -keypass android)",
+      "Bash(findstr /i \"SHA256\")",
+      "Read(//d/Desktop/coldsnap/**)",
+      "Read(//c/Users/**)",
+      "Bash(keytool *)",
+      "Bash(dart run *)",
+      "WebFetch(domain:pub.dev)",
+      "Bash(npm install *)",
+      "Bash(flutter test *)",
+      "Bash(flutter run *)",
+      "Bash(firebase deploy *)",
+      "Bash(firebase use *)",
+      "Bash(taskkill /F /IM flutter.exe)",
+      "PowerShell(mkdir assets *)",
+      "Bash(git init *)",
+      "Bash(git remote *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git branch *)",
+      "Bash(git push *)"
+    ]
+  }
+}
