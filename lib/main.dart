@@ -3,6 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'firebase_options.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/theme_controller.dart';
 import 'features/scan_receipt/data/ocr_service.dart';
 import 'features/splash/presentation/splash_screen.dart';
 
@@ -24,20 +25,33 @@ Future<void> main() async {
   // Initialize OCR service (Google AI Studio or Vertex AI based on AppConstants)
   ocrService.initialize();
 
-  runApp(const ColdSnapApp());
+  // Initialize theme controller
+  final themeController = ThemeController();
+  await themeController.init();
+
+  runApp(ColdSnapApp(themeController: themeController));
 }
 
 /// Main application widget
 class ColdSnapApp extends StatelessWidget {
-  const ColdSnapApp({super.key});
+  final ThemeController themeController;
+
+  const ColdSnapApp({super.key, required this.themeController});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'ColdSnap',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      home: const SplashScreen(),
+    return AnimatedBuilder(
+      animation: themeController,
+      builder: (context, _) {
+        return MaterialApp(
+          title: 'ColdSnap',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          themeMode: themeController.themeMode,
+          home: const SplashScreen(),
+        );
+      },
     );
   }
 }

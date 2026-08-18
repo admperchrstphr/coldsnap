@@ -30,4 +30,12 @@ class AppColors {
   static const Color success = Color(0xFF86C99A);
   static const Color warning = Color(0xFFF2C879);
   static const Color danger = Color(0xFFE99A9A);
+
+  // Dark theme colors
+  static const Color darkBackground = Color(0xFF1A1620);
+  static const Color darkSurface = Color(0xFF2A2433);
+  static const Color darkSurfaceVariant = Color(0xFF352E40);
+  static const Color darkText = Color(0xFFEDE7F6);
+  static const Color darkSecondaryText = Color(0xFFB8B0C4);
+  static const Color darkThemePrimary = Color(0xFFB89DD6);
 }
