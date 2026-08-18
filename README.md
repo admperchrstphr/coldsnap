@@ -16,7 +16,7 @@ A Flutter mobile application for a single ice cream supplier business to manage 
 | **Shipment Creation** | ✅ Complete | Customer → Products → Quantities → Live Total → Review |
 | **Receipt Generation** | ✅ Complete | PDF preview, share, download, print |
 | **Shipment History** | ✅ Complete | Search, filter by date/customer, detail view |
-| **Firebase Auth** | 🚧 Planned | Login/Signup screens exist, not yet wired |
+| **Firebase Auth** | ✅ Complete | Login, Signup, AuthGate, sign-out in More & Settings |
 | **Settings** | 🚧 Placeholder | Basic screen only |
 
 ---
@@ -199,7 +199,7 @@ flutter test integration_test/
 
 ## 🗺 Roadmap
 
-- [ ] Firebase Auth integration (Login/Signup/AuthGate)
+- [x] Firebase Auth integration (Login/Signup/AuthGate)
 - [ ] Settings screen (logout, business info, backup)
 - [ ] Push notifications (low stock, shipment status)
 - [ ] Offline support with local cache
