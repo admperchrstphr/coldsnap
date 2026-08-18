@@ -31,14 +31,16 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       body: _screens[_currentIndex],
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
-          color: AppColors.white,
+          color: colorScheme.surface,
           boxShadow: [
             BoxShadow(
-              color: AppColors.lightLavender.withValues(alpha: 0.5),
+              color: (isDark ? Colors.black : AppColors.lightLavender).withValues(alpha: isDark ? 0.3 : 0.5),
               blurRadius: 10,
               offset: const Offset(0, -2),
             ),
@@ -113,6 +115,7 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -125,8 +128,8 @@ class _NavItem extends StatelessWidget {
               icon,
               size: 24,
               color: isSelected
-                  ? AppColors.primaryLavender
-                  : AppColors.secondaryText,
+                  ? colorScheme.primary
+                  : colorScheme.onSurface.withValues(alpha: 0.6),
             ),
             const SizedBox(height: 4),
             Text(
@@ -135,8 +138,8 @@ class _NavItem extends StatelessWidget {
                 fontSize: 11,
                 fontWeight: FontWeight.w500,
                 color: isSelected
-                    ? AppColors.primaryLavender
-                    : AppColors.secondaryText,
+                    ? colorScheme.primary
+                    : colorScheme.onSurface.withValues(alpha: 0.6),
               ),
             ),
           ],
@@ -152,6 +155,8 @@ class _MoreScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
     final AuthRepository authRepository = AuthRepository();
     final userEmail = authRepository.currentUser?.email ?? '';
 
@@ -165,7 +170,7 @@ class _MoreScreen extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: AppColors.softLavender,
+                color: colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Row(
@@ -174,12 +179,12 @@ class _MoreScreen extends StatelessWidget {
                     width: 48,
                     height: 48,
                     decoration: BoxDecoration(
-                      color: AppColors.white,
+                      color: colorScheme.surface,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.person_outline_rounded,
-                      color: AppColors.primaryLavender,
+                      color: colorScheme.primary,
                       size: 28,
                     ),
                   ),
@@ -188,11 +193,11 @@ class _MoreScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Account', style: AppTextStyles.productName),
+                        Text('Account', style: AppTextStyles.productName.merge(textTheme.titleMedium)),
                         const SizedBox(height: 2),
                         Text(
                           userEmail.isNotEmpty ? userEmail : 'Signed in',
-                          style: AppTextStyles.bodySecondary,
+                          style: AppTextStyles.bodySecondary.merge(textTheme.bodySmall),
                         ),
                       ],
                     ),
@@ -244,7 +249,7 @@ class _MoreScreen extends StatelessWidget {
                   // AuthGate will automatically navigate back to LoginScreen
                 },
                 style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: AppColors.danger, width: 1.5),
+                  side: BorderSide(color: colorScheme.error, width: 1.5),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
@@ -252,12 +257,12 @@ class _MoreScreen extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.logout_rounded, color: AppColors.danger),
+                    Icon(Icons.logout_rounded, color: colorScheme.error),
                     const SizedBox(width: 8),
                     Text(
                       'Log Out',
-                      style: AppTextStyles.button.copyWith(
-                        color: AppColors.danger,
+                      style: AppTextStyles.button.merge(textTheme.labelLarge).copyWith(
+                        color: colorScheme.error,
                       ),
                     ),
                   ],
@@ -287,14 +292,18 @@ class _MoreTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: AppColors.lightLavender.withValues(alpha: 0.3),
+            color: (isDark ? Colors.black : AppColors.lightLavender).withValues(alpha: isDark ? 0.3 : 0.3),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -305,17 +314,17 @@ class _MoreTile extends StatelessWidget {
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            color: AppColors.softLavender,
+            color: colorScheme.primaryContainer,
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Icon(icon, color: AppColors.primaryLavender, size: 22),
+          child: Icon(icon, color: colorScheme.primary, size: 22),
         ),
-        title: Text(title, style: AppTextStyles.productName),
-        subtitle: Text(subtitle, style: AppTextStyles.bodySecondary),
-        trailing: const Icon(
+        title: Text(title, style: AppTextStyles.productName.merge(textTheme.titleMedium)),
+        subtitle: Text(subtitle, style: AppTextStyles.bodySecondary.merge(textTheme.bodySmall)),
+        trailing: Icon(
           Icons.arrow_forward_ios_rounded,
           size: 16,
-          color: AppColors.secondaryText,
+          color: colorScheme.onSurface.withValues(alpha: 0.5),
         ),
         onTap:
             onTap ??
@@ -324,7 +333,7 @@ class _MoreTile extends StatelessWidget {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text('$title coming soon'),
-                  backgroundColor: AppColors.primaryLavender,
+                  backgroundColor: colorScheme.primary,
                 ),
               );
             },

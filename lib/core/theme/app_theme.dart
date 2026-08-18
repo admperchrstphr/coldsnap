@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
-import 'app_text_styles.dart';
 
 /// ColdSnap theme configuration
 /// Provides a calm, friendly, professional look with lavender/ice cream aesthetics
@@ -25,6 +25,9 @@ class AppTheme {
     final inputFill = isDark ? AppColors.darkSurface : AppColors.white;
     final inputBorder = isDark ? AppColors.darkSurfaceVariant : AppColors.lightLavender;
 
+    // Build text theme that adapts to light/dark
+    final textTheme = _buildTextTheme(isDark, onSurface, secondaryText);
+
     return ThemeData(
       useMaterial3: true,
       fontFamily: 'Nunito',
@@ -41,12 +44,13 @@ class AppTheme {
         onSurface: onSurface,
         onError: AppColors.white,
       ),
+      textTheme: textTheme,
       appBarTheme: AppBarTheme(
         backgroundColor: scaffoldBg,
         foregroundColor: onSurface,
         elevation: 0,
         centerTitle: true,
-        titleTextStyle: AppTextStyles.pageTitle,
+        titleTextStyle: textTheme.headlineMedium,
       ),
       cardTheme: CardThemeData(
         color: surface,
@@ -62,7 +66,7 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: AppTextStyles.button,
+          textStyle: textTheme.labelLarge,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -73,7 +77,7 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: AppTextStyles.button,
+          textStyle: textTheme.labelLarge,
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -98,12 +102,70 @@ class AppTheme {
             width: 2,
           ),
         ),
-        hintStyle: AppTextStyles.bodySecondary.copyWith(color: secondaryText),
-        labelStyle: AppTextStyles.body.copyWith(color: secondaryText),
+        hintStyle: textTheme.bodySmall?.copyWith(color: secondaryText),
+        labelStyle: textTheme.bodyMedium?.copyWith(color: secondaryText),
       ),
       dividerTheme: DividerThemeData(
         color: divider,
         thickness: 1,
+      ),
+    );
+  }
+
+  static TextTheme _buildTextTheme(bool isDark, Color onSurface, Color secondaryText) {
+    final Color primaryTextColor = onSurface;
+    final Color secondaryTextColor = secondaryText;
+
+    return TextTheme(
+      // Display styles
+      displayLarge: GoogleFonts.nunito(
+        fontSize: 57, fontWeight: FontWeight.w400, color: primaryTextColor,
+      ),
+      displayMedium: GoogleFonts.nunito(
+        fontSize: 45, fontWeight: FontWeight.w400, color: primaryTextColor,
+      ),
+      displaySmall: GoogleFonts.nunito(
+        fontSize: 36, fontWeight: FontWeight.w400, color: primaryTextColor,
+      ),
+      // Headline styles
+      headlineLarge: GoogleFonts.nunito(
+        fontSize: 32, fontWeight: FontWeight.w700, color: primaryTextColor,
+      ),
+      headlineMedium: GoogleFonts.nunito(
+        fontSize: 28, fontWeight: FontWeight.w700, color: primaryTextColor,
+      ),
+      headlineSmall: GoogleFonts.nunito(
+        fontSize: 24, fontWeight: FontWeight.w600, color: primaryTextColor,
+      ),
+      // Title styles
+      titleLarge: GoogleFonts.nunito(
+        fontSize: 22, fontWeight: FontWeight.w600, color: primaryTextColor,
+      ),
+      titleMedium: GoogleFonts.nunito(
+        fontSize: 16, fontWeight: FontWeight.w600, color: primaryTextColor,
+      ),
+      titleSmall: GoogleFonts.nunito(
+        fontSize: 14, fontWeight: FontWeight.w600, color: primaryTextColor,
+      ),
+      // Body styles
+      bodyLarge: GoogleFonts.nunito(
+        fontSize: 16, fontWeight: FontWeight.w400, color: primaryTextColor,
+      ),
+      bodyMedium: GoogleFonts.nunito(
+        fontSize: 14, fontWeight: FontWeight.w400, color: primaryTextColor,
+      ),
+      bodySmall: GoogleFonts.nunito(
+        fontSize: 12, fontWeight: FontWeight.w400, color: secondaryTextColor,
+      ),
+      // Label styles
+      labelLarge: GoogleFonts.nunito(
+        fontSize: 16, fontWeight: FontWeight.w600, color: primaryTextColor,
+      ),
+      labelMedium: GoogleFonts.nunito(
+        fontSize: 14, fontWeight: FontWeight.w500, color: primaryTextColor,
+      ),
+      labelSmall: GoogleFonts.nunito(
+        fontSize: 12, fontWeight: FontWeight.w500, color: secondaryTextColor,
       ),
     );
   }

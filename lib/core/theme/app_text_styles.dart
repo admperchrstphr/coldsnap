@@ -1,71 +1,73 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'app_colors.dart';
 
 /// ColdSnap typography using Nunito (primary) and Quicksand (friendly accents)
+///
+/// These styles provide font family, size, and weight.
+/// Colors are inherited from the app's Theme (textTheme) so they adapt to light/dark automatically.
+/// Use like: Text('Title', style: AppTextStyles.pageTitle.merge(Theme.of(context).textTheme.headlineMedium))
 class AppTextStyles {
   AppTextStyles._();
 
   // Page titles - prominent, friendly
-  static TextStyle get pageTitle => GoogleFonts.nunito(
+  static const TextStyle pageTitle = TextStyle(
+    fontFamily: 'Nunito',
     fontSize: 28,
     fontWeight: FontWeight.w700,
-    color: AppColors.primaryText,
   );
 
   // Section titles within pages
-  static TextStyle get sectionTitle => GoogleFonts.nunito(
+  static const TextStyle sectionTitle = TextStyle(
+    fontFamily: 'Nunito',
     fontSize: 20,
     fontWeight: FontWeight.w700,
-    color: AppColors.primaryText,
   );
 
   // Product names, list items
-  static TextStyle get productName => GoogleFonts.nunito(
+  static const TextStyle productName = TextStyle(
+    fontFamily: 'Nunito',
     fontSize: 16,
     fontWeight: FontWeight.w600,
-    color: AppColors.primaryText,
   );
 
   // Body text
-  static TextStyle get body => GoogleFonts.nunito(
+  static const TextStyle body = TextStyle(
+    fontFamily: 'Nunito',
     fontSize: 14,
     fontWeight: FontWeight.w400,
-    color: AppColors.primaryText,
   );
 
   // Secondary body text
-  static TextStyle get bodySecondary => GoogleFonts.nunito(
+  static const TextStyle bodySecondary = TextStyle(
+    fontFamily: 'Nunito',
     fontSize: 14,
     fontWeight: FontWeight.w400,
-    color: AppColors.secondaryText,
   );
 
   // Buttons
-  static TextStyle get button => GoogleFonts.nunito(
+  static const TextStyle button = TextStyle(
+    fontFamily: 'Nunito',
     fontSize: 16,
     fontWeight: FontWeight.w600,
-    color: AppColors.primaryText,
   );
 
   // Prices, quantities, numbers
-  static TextStyle get number => GoogleFonts.nunito(
+  static const TextStyle number = TextStyle(
+    fontFamily: 'Nunito',
     fontSize: 18,
     fontWeight: FontWeight.w700,
-    color: AppColors.primaryText,
   );
 
   // Friendly accents for headings or short labels (Quicksand)
-  static TextStyle get friendlyAccent => GoogleFonts.quicksand(
+  static const TextStyle friendlyAccent = TextStyle(
+    fontFamily: 'Quicksand',
     fontSize: 16,
     fontWeight: FontWeight.w600,
-    color: AppColors.primaryText,
   );
 
   // Caption text
-  static TextStyle get caption => GoogleFonts.nunito(
+  static const TextStyle caption = TextStyle(
+    fontFamily: 'Nunito',
     fontSize: 12,
     fontWeight: FontWeight.w400,
-    color: AppColors.secondaryText,
   );
 }

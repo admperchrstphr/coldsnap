@@ -25,8 +25,8 @@ Future<void> main() async {
   // Initialize OCR service (Google AI Studio or Vertex AI based on AppConstants)
   ocrService.initialize();
 
-  // Initialize theme controller
-  final themeController = ThemeController();
+  // Initialize theme controller (singleton)
+  final themeController = ThemeController.instance;
   await themeController.init();
 
   runApp(ColdSnapApp(themeController: themeController));

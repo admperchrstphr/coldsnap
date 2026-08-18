@@ -3,8 +3,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Simple controller to manage app theme state.
 /// Persists the selected theme mode to SharedPreferences.
+/// Uses singleton pattern so all parts of the app share the same instance.
 class ThemeController extends ChangeNotifier {
   static const String _keyThemeMode = 'theme_mode';
+  static ThemeController? _instance;
+
+  /// Singleton instance getter.
+  static ThemeController get instance {
+    _instance ??= ThemeController._();
+    return _instance!;
+  }
+
+  ThemeController._();
 
   ThemeMode _themeMode = ThemeMode.system;
 

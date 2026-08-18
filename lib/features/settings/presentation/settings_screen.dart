@@ -20,8 +20,8 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final SettingsRepository _settingsRepository = SettingsRepository();
   final AuthRepository _authRepository = AuthRepository();
-  final ThemeController _themeController = ThemeController();
   final ProductRepository _productRepository = ProductRepository();
+  late final ThemeController _themeController;
 
   AppSettings? _settings;
   bool _isLoading = true;
@@ -29,6 +29,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    _themeController = ThemeController.instance;
     _loadSettings();
   }
 
@@ -61,12 +62,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final user = _authRepository.currentUser;
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      backgroundColor: AppColors.softLavenderBackground,
+      backgroundColor: colorScheme.surface,
       appBar: AppBar(
         title: const Text('Settings'),
-        backgroundColor: AppColors.softLavenderBackground,
+        backgroundColor: colorScheme.surface,
         elevation: 0,
       ),
       body: _isLoading
