@@ -82,7 +82,10 @@ class MlKitOcrService {
         if (match != null) {
           final name = match.group(1)?.trim() ?? '';
           final quantity = int.tryParse(match.group(2) ?? '') ?? 0;
-          final price = match.group(3) != null ? double.tryParse(match.group(3)!) : null;
+          // Only pattern 4 (index 3) has a 3rd capture group for price
+          final price = (patterns.indexOf(pattern) == 3 && match.group(3) != null)
+              ? double.tryParse(match.group(3)!)
+              : null;
 
           if (name.isNotEmpty && quantity > 0 && quantity < 1000) {
             products.add(MlKitExtractedProduct(

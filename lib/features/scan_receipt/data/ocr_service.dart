@@ -33,15 +33,13 @@ class OcrService {
       debugPrint('Initializing Firebase AI (Google AI Studio) OCR service...');
       _vertexAiService.initializeWithGoogleAi();
     }
+    // Initialize ML Kit as fallback (must be called before fallback chain uses it)
+    _mlKitService.initialize();
     _initialized = true;
     debugPrint('OCR Service initialized with primary provider: $_currentProvider');
   }
 
-  /// Initialize ML Kit as fallback (can be called anytime)
-  void initializeMlKitFallback() {
-    _mlKitService.initialize();
-  }
-
+  
   /// Process a receipt image with automatic provider fallback
   Future<UnifiedOcrResult> processReceipt(File imageFile) async {
     if (!_initialized) {
