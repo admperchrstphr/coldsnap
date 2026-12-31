@@ -1,7 +1,7 @@
 name: coldsnap
-description: "A new Flutter project."
+description: "Inventory and shipment management for an ice cream supplier."
 publish_to: 'none'
-version: 0.1.0
+version: 1.0.0+2
 
 environment:
   sdk: ^3.9.0
@@ -9,7 +9,6 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  google_fonts: ^8.1.0
   intl: ^0.20.3
   # Firebase
   firebase_core: ^4.7.0
@@ -19,15 +18,15 @@ dependencies:
   # Local storage
   shared_preferences: ^2.3.2
   # Local notifications
-  flutter_local_notifications: ^20.1.0
-  timezone: ^0.10.1
   # AI/ML
   firebase_ai: ^3.11.0        # Firebase AI (Vertex AI via Firebase) - uses Firebase project credentials
-  google_generative_ai: ^0.4.6  # Google AI Studio (Gemini API) - uses API key, no billing needed
   firebase_app_check: ^0.4.3  # App Check - required for Firebase AI
+  # On-device backup OCR (Google ML Kit). Free, offline, no quota.
+  google_mlkit_text_recognition: ^1.0.3
   # Camera & Images
   image_picker: ^1.1.2
-  image: ^4.3.0
+  # Renders the claymorphism SVG icons in assets/icons/
+  flutter_svg: ^2.2.3
   # PDF generation and sharing
   pdf: ^3.11.1
   printing: ^5.13.0
@@ -38,26 +37,57 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.3
+  fake_cloud_firestore: ^4.1.0
+  firebase_auth_mocks: ^0.15.1
 
 flutter:
   uses-material-design: true
   assets:
-    - assets/coldsnap.png
+    - assets/brand/coldsnap_logo.svg
+    - assets/brand/coldsnap_mark_lavender.svg
+    - assets/icons/
+  # Bundled so text renders in Nunito/Quicksand offline (OFL licensed).
+  fonts:
+    - family: Nunito
+      fonts:
+        - asset: assets/fonts/Nunito-Regular.ttf
+        - asset: assets/fonts/Nunito-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Nunito-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Nunito-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Nunito-ExtraBold.ttf
+          weight: 800
+    - family: Quicksand
+      fonts:
+        - asset: assets/fonts/Quicksand-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Quicksand-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Quicksand-Bold.ttf
+          weight: 700
 
+# PNGs come from the SVG logo: flutter test tool/render_brand_test.dart
 flutter_launcher_icons:
   android: "launcher_icon"
   ios: true
-  image_path: "assets/coldsnap.png"
+  remove_alpha_ios: true
+  image_path: "assets/brand/icon_full.png"
+  adaptive_icon_background: "#7F5FA6"
+  adaptive_icon_foreground: "assets/brand/icon_foreground.png"
+  adaptive_icon_foreground_inset: 0
+  adaptive_icon_monochrome: "assets/brand/icon_foreground.png"
   min_sdk_android: 21 # Android 5.0 Lollipop
   web:
     generate: true
-    image_path: "assets/coldsnap.png"
+    image_path: "assets/brand/icon_full.png"
     background_color: "#F8F6FC"
-    theme_color: "#9B7EBD"
+    theme_color: "#7F5FA6"
   windows:
     generate: true
-    image_path: "assets/coldsnap.png"
+    image_path: "assets/brand/icon_full.png"
     icon_size: 48 # 48x48
   macos:
     generate: true
-    image_path: "assets/coldsnap.png"
+    image_path: "assets/brand/icon_full.png"

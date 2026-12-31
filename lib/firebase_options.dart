@@ -54,7 +54,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyDqhq4B5R3rmp-OoRkuorkm1rxw_7eyWjE',
-    appId: '1:304377873257:android:0e9db7826e0cdf25e473f8',
+    appId: '1:304377873257:android:7236b0d99f381084e473f8',
     messagingSenderId: '304377873257',
     projectId: 'coldsnap-f87ad',
     storageBucket: 'coldsnap-f87ad.firebasestorage.app',

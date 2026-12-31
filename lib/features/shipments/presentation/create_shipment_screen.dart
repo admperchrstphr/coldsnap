@@ -1,30 +1,45 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
-import '../../../models/product.dart';
+import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/bottom_action_bar.dart';
+import '../../../core/widgets/clay_icon.dart';
+import '../../../core/widgets/primary_button.dart';
+import '../../../core/widgets/product_avatar.dart';
+import '../../../core/widgets/quantity_stepper.dart';
+import '../../../core/widgets/soft_card.dart';
+import '../../../core/widgets/state_message.dart';
 import '../../../models/shipment.dart';
 import '../../inventory/data/product_repository.dart';
+import 'product_picker_sheet.dart';
 import 'shipment_review_screen.dart';
+import 'shipment_summary.dart';
 
-/// Create Shipment screen - build a shipment by selecting customer and products
-/// Flow: 1. Select customer 2. Add products with quantities 3. Review total 4. Create
+/// Builds a shipment in two short steps: who it is for, then what goes in it.
+/// Nothing is saved here; [ShipmentReviewScreen] does that after a last check.
 class CreateShipmentScreen extends StatefulWidget {
-  const CreateShipmentScreen({super.key});
+  /// Only passed in by tests.
+  final ProductRepository? repository;
+
+  const CreateShipmentScreen({super.key, this.repository});
 
   @override
   State<CreateShipmentScreen> createState() => _CreateShipmentScreenState();
 }
 
 class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
-  final ProductRepository _repository = ProductRepository();
+  static const int _maxNameLength = 80;
+
+  late final ProductRepository _repository =
+      widget.repository ?? ProductRepository();
   final _formKey = GlobalKey<FormState>();
   final _customerController = TextEditingController();
-
-  // Shipment items: product + quantity to ship
   final List<ShipmentItem> _items = [];
+  bool _isChoosingCustomer = true;
 
-  bool _isLoading = false;
-  bool _showCustomerStep = true;
+  String get _customerName => _customerController.text.trim();
+
+  double get _totalAmount =>
+      _items.fold(0, (total, item) => total + item.lineTotal);
 
   @override
   void dispose() {
@@ -32,115 +47,80 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
     super.dispose();
   }
 
-  void _goToProductSelection() {
+  void _continueToProducts() {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _showCustomerStep = false);
+    FocusScope.of(context).unfocus();
+    setState(() => _isChoosingCustomer = false);
   }
 
   Future<void> _addProducts() async {
-    // Show product picker modal
-    final selectedProducts = await showModalBottomSheet<List<Product>>(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) => _ProductPickerSheet(
-        repository: _repository,
-        existingItems: _items.map((i) => i.product).toList(),
+    final picked = await ProductPickerSheet.show(
+      context,
+      repository: _repository,
+      excludedIds: _items.map((item) => item.product.id).toSet(),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _items.addAll(
+        picked.map((product) => ShipmentItem(product: product, quantity: 1)),
+      );
+    });
+  }
+
+  void _review() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => ShipmentReviewScreen(
+          customerName: _customerName,
+          // Copies, so later edits here cannot change what is being reviewed.
+          items: _items
+              .map(
+                (item) => ShipmentItem(
+                  product: item.product,
+                  quantity: item.quantity,
+                ),
+              )
+              .toList(),
+          totalAmount: _totalAmount,
+        ),
       ),
     );
-
-    if (selectedProducts != null && selectedProducts.isNotEmpty && mounted) {
-      setState(() {
-        for (final product in selectedProducts) {
-          // Check if already added
-          if (!_items.any((i) => i.product.id == product.id)) {
-            _items.add(ShipmentItem(product: product, quantity: 1));
-          }
-        }
-      });
-    }
-  }
-
-  void _updateQuantity(int index, int quantity) {
-    if (quantity <= 0) {
-      _removeItem(index);
-      return;
-    }
-    setState(() => _items[index].quantity = quantity);
-  }
-
-  void _removeItem(int index) {
-    setState(() => _items.removeAt(index));
-  }
-
-  double get _totalAmount {
-    return _items.fold(
-      0.0,
-      (sum, item) => sum + (item.product.price * item.quantity),
-    );
-  }
-
-  Future<void> _createShipment() async {
-    if (_items.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please add at least one product'),
-          backgroundColor: AppColors.warning,
-        ),
-      );
-      return;
-    }
-
-    setState(() => _isLoading = true);
-
-    try {
-      // For now, just show success and navigate to a review/preview
-      // In a full implementation, this would save to Firestore 'shipments' collection
-      await Future.delayed(const Duration(milliseconds: 500)); // Simulate save
-
-      if (mounted) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => ShipmentReviewScreen(
-              customerName: _customerController.text.trim(),
-              items: _items
-                  .map(
-                    (i) =>
-                        ShipmentItem(product: i.product, quantity: i.quantity),
-                  )
-                  .toList(),
-              totalAmount: _totalAmount,
-            ),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to create shipment: $e'),
-            backgroundColor: AppColors.danger,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_showCustomerStep ? 'New Shipment' : 'Add Products'),
-        leading: !_showCustomerStep
-            ? IconButton(
-                icon: const Icon(Icons.arrow_back),
-                onPressed: () => setState(() => _showCustomerStep = true),
-              )
-            : null,
+    return PopScope(
+      // From the product step, Back returns to the customer step.
+      canPop: _isChoosingCustomer,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _isChoosingCustomer = true);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            _isChoosingCustomer ? 'New shipment' : _customerName,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        body: _isChoosingCustomer
+            ? _buildCustomerStep()
+            : _items.isEmpty
+            ? _buildNoProducts()
+            : _buildProductList(),
+        bottomNavigationBar: _isChoosingCustomer || _items.isEmpty
+            ? null
+            : BottomActionBar(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TotalRow(_totalAmount),
+                    const SizedBox(height: 12),
+                    PrimaryButton(label: 'Review Shipment', onPressed: _review),
+                  ],
+                ),
+              ),
       ),
-      body: _showCustomerStep ? _buildCustomerStep() : _buildProductStep(),
     );
   }
 
@@ -150,582 +130,144 @@ class _CreateShipmentScreenState extends State<CreateShipmentScreen> {
       child: Form(
         key: _formKey,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Illustration
-            Center(
-              child: Container(
-                width: 120,
-                height: 120,
-                decoration: BoxDecoration(
-                  color: AppColors.softLavender,
-                  borderRadius: BorderRadius.circular(30),
-                ),
-                child: const Icon(
-                  Icons.person_outline_rounded,
-                  size: 60,
-                  color: AppColors.primaryLavender,
-                ),
-              ),
-            ),
+            const Center(child: ClayIconTile(ClayIcons.user, size: 104)),
             const SizedBox(height: 24),
-
-            Text(
+            const Text(
               'Who is this shipment for?',
+              textAlign: TextAlign.center,
               style: AppTextStyles.sectionTitle,
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Enter the customer name to continue',
-              style: AppTextStyles.bodySecondary,
-            ),
-            const SizedBox(height: 32),
-
-            // Customer name field
+            const SizedBox(height: 24),
             TextFormField(
               controller: _customerController,
-              decoration: const InputDecoration(
-                labelText: 'Customer Name',
-                hintText: 'e.g., Maria\'s Cafe',
-                prefixIcon: Icon(Icons.person_outline),
-              ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Please enter a customer name';
-                }
-                return null;
-              },
+              autofocus: true,
+              maxLength: _maxNameLength,
+              textCapitalization: TextCapitalization.words,
               textInputAction: TextInputAction.done,
-              onFieldSubmitted: (_) => _goToProductSelection(),
-            ),
-            const SizedBox(height: 32),
-
-            // Continue button
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _goToProductSelection,
-                child: const Text('Continue'),
+              onFieldSubmitted: (_) => _continueToProducts(),
+              decoration: const InputDecoration(
+                labelText: 'Customer name',
+                hintText: "Maria's Cafe",
+                counterText: '',
               ),
+              validator: (value) => value == null || value.trim().isEmpty
+                  ? 'Please enter a customer name'
+                  : null,
             ),
+            const SizedBox(height: 24),
+            PrimaryButton(label: 'Continue', onPressed: _continueToProducts),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildProductStep() {
-    return Column(
+  Widget _buildNoProducts() {
+    return StateMessage(
+      icon: ClayIcons.iceCream,
+      title: 'What are you sending?',
+      message: 'Pick products from your inventory.',
+      action: ElevatedButton.icon(
+        onPressed: _addProducts,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Add Products'),
+      ),
+    );
+  }
+
+  Widget _buildProductList() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
-        // Customer name header
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(16),
-          color: AppColors.softLavender.withValues(alpha: 0.3),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.person,
-                size: 20,
-                color: AppColors.primaryLavender,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                _customerController.text.trim(),
-                style: AppTextStyles.productName,
-              ),
-            ],
+        for (final item in _items)
+          Padding(
+            key: ValueKey(item.product.id),
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _ShipmentItemCard(
+              item: item,
+              onQuantityChanged: (quantity) =>
+                  setState(() => item.quantity = quantity),
+              onRemove: () => setState(() => _items.remove(item)),
+            ),
           ),
+        OutlinedButton.icon(
+          onPressed: _addProducts,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Add more products'),
         ),
-
-        // Product list or empty state
-        Expanded(
-          child: _items.isEmpty
-              ? _buildEmptyProductsState()
-              : ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: _items.length,
-                  itemBuilder: (context, index) => _buildItemCard(index),
-                ),
-        ),
-
-        // Total and create button
-        if (_items.isNotEmpty) _buildTotalAndCreate(),
       ],
     );
   }
-
-  Widget _buildEmptyProductsState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 100,
-              height: 100,
-              decoration: BoxDecoration(
-                color: AppColors.softLavender,
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: const Icon(
-                Icons.shopping_cart_outlined,
-                size: 50,
-                color: AppColors.primaryLavender,
-              ),
-            ),
-            const SizedBox(height: 24),
-            Text('No products added yet', style: AppTextStyles.sectionTitle),
-            const SizedBox(height: 8),
-            Text(
-              'Tap "Add Products" to select ice cream\nfor this shipment',
-              style: AppTextStyles.bodySecondary,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 32),
-            ElevatedButton.icon(
-              onPressed: _addProducts,
-              icon: const Icon(Icons.add),
-              label: const Text('Add Products'),
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 32,
-                  vertical: 16,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildItemCard(int index) {
-    final item = _items[index];
-    final product = item.product;
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                // Product emoji
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: _getStockBackgroundColor(product),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Center(
-                    child: Text(
-                      product.displayEmoji,
-                      style: const TextStyle(fontSize: 24),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                // Product info
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(product.name, style: AppTextStyles.productName),
-                      const SizedBox(height: 2),
-                      Text(
-                        '₱${product.price.toStringAsFixed(2)} each • ${product.quantity} in stock',
-                        style: AppTextStyles.bodySecondary,
-                      ),
-                    ],
-                  ),
-                ),
-                // Remove button
-                IconButton(
-                  icon: const Icon(
-                    Icons.delete_outline,
-                    color: AppColors.danger,
-                  ),
-                  onPressed: () => _removeItem(index),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-
-            // Quantity selector
-            Row(
-              children: [
-                Text('Quantity: ', style: AppTextStyles.body),
-                _buildQuantityButton(index, -1, Icons.remove),
-                const SizedBox(width: 12),
-                Container(
-                  width: 60,
-                  alignment: Alignment.center,
-                  child: Text(
-                    '${item.quantity}',
-                    style: AppTextStyles.number.copyWith(fontSize: 18),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                _buildQuantityButton(index, 1, Icons.add),
-                const Spacer(),
-                // Line total
-                Text(
-                  '₱${(product.price * item.quantity).toStringAsFixed(2)}',
-                  style: AppTextStyles.number.copyWith(fontSize: 18),
-                ),
-              ],
-            ),
-
-            // Stock warning
-            if (item.quantity > product.quantity) ...[
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Icon(
-                    Icons.warning_amber_rounded,
-                    size: 16,
-                    color: AppColors.warning,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Only ${product.quantity} available in stock',
-                    style: AppTextStyles.bodySecondary.copyWith(
-                      color: AppColors.warning,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildQuantityButton(int index, int delta, IconData icon) {
-    final item = _items[index];
-    final isAdding = delta > 0;
-    final wouldExceedStock = isAdding && item.quantity + delta > item.product.quantity;
-    final isEnabled = !wouldExceedStock;
-
-    return InkWell(
-      onTap: isEnabled
-          ? () => _updateQuantity(index, item.quantity + delta)
-          : null,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: isEnabled ? AppColors.softLavender : AppColors.lightLavender,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Icon(
-          icon,
-          color: isEnabled ? AppColors.primaryLavender : AppColors.secondaryText,
-          size: 20,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTotalAndCreate() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.lightLavender.withValues(alpha: 0.3),
-            blurRadius: 8,
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Total', style: AppTextStyles.sectionTitle),
-                Text(
-                  '₱${_totalAmount.toStringAsFixed(2)}',
-                  style: AppTextStyles.number.copyWith(
-                    fontSize: 24,
-                    color: AppColors.primaryLavender,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _isLoading ? null : _createShipment,
-                child: _isLoading
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppColors.white,
-                        ),
-                      )
-                    : const Text('Review Shipment'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Color _getStockBackgroundColor(Product product) {
-    if (product.quantity == 0) return AppColors.softPink;
-    if (product.quantity <= 10) return AppColors.softYellow;
-    return AppColors.softMint;
-  }
 }
 
-/// Bottom sheet for picking products from inventory
-class _ProductPickerSheet extends StatefulWidget {
-  final ProductRepository repository;
-  final List<Product> existingItems;
+/// One product in the shipment, with its quantity and line total.
+class _ShipmentItemCard extends StatelessWidget {
+  final ShipmentItem item;
+  final ValueChanged<int> onQuantityChanged;
+  final VoidCallback onRemove;
 
-  const _ProductPickerSheet({
-    required this.repository,
-    required this.existingItems,
+  const _ShipmentItemCard({
+    required this.item,
+    required this.onQuantityChanged,
+    required this.onRemove,
   });
 
   @override
-  State<_ProductPickerSheet> createState() => _ProductPickerSheetState();
-}
-
-class _ProductPickerSheetState extends State<_ProductPickerSheet> {
-  final Set<String> _selectedIds = {};
-  List<Product> _availableProducts = [];
-
-  @override
   Widget build(BuildContext context) {
-    return DraggableScrollableSheet(
-      initialChildSize: 0.7,
-      minChildSize: 0.5,
-      maxChildSize: 0.9,
-      expand: false,
-      builder: (context, scrollController) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: AppColors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          child: Column(
+    final product = item.product;
+    return SoftCard(
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      child: Column(
+        children: [
+          Row(
             children: [
-              // Handle bar
-              Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.symmetric(vertical: 12),
-                decoration: BoxDecoration(
-                  color: AppColors.lightLavender,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-
-              // Header
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              ProductAvatar(name: product.name, size: 48),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Select Products', style: AppTextStyles.sectionTitle),
-                    if (_selectedIds.isNotEmpty)
-                      TextButton(
-                        onPressed: () =>
-                            Navigator.pop(context, _getSelectedProducts()),
-                        child: Text('Add ${_selectedIds.length}'),
-                      ),
+                    Text(product.name, style: AppTextStyles.productName),
+                    Text(
+                      '${formatPeso(product.price)} · '
+                      '${product.quantity} in stock',
+                      style: AppTextStyles.body.muted(context),
+                    ),
                   ],
                 ),
               ),
-
-              const Divider(height: 1),
-
-              // Product list
-              Expanded(
-                child: StreamBuilder<List<Product>>(
-                  stream: widget.repository.watchProducts(),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    if (snapshot.hasError) {
-                      return Center(child: Text('Error: ${snapshot.error}'));
-                    }
-
-                    final products = snapshot.data ?? [];
-                    _availableProducts = products
-                        .where(
-                          (p) =>
-                              p.quantity > 0 &&
-                              !widget.existingItems.any((e) => e.id == p.id),
-                        )
-                        .toList();
-
-                    if (_availableProducts.isEmpty) {
-                      return Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(
-                              Icons.inventory_2_outlined,
-                              size: 64,
-                              color: AppColors.secondaryText,
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              'All products already added',
-                              style: AppTextStyles.sectionTitle,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'Go back to add more',
-                              style: AppTextStyles.bodySecondary,
-                            ),
-                          ],
-                        ),
-                      );
-                    }
-
-                    return ListView.builder(
-                      controller: scrollController,
-                      padding: const EdgeInsets.all(16),
-                      itemCount: _availableProducts.length,
-                      itemBuilder: (context, index) {
-                        final product = _availableProducts[index];
-                        final isSelected = _selectedIds.contains(product.id);
-
-                        return Card(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          color: isSelected
-                              ? AppColors.softLavender.withValues(alpha: 0.3)
-                              : AppColors.white,
-                          child: InkWell(
-                            onTap: () {
-                              setState(() {
-                                if (isSelected) {
-                                  _selectedIds.remove(product.id);
-                                } else {
-                                  _selectedIds.add(product.id);
-                                }
-                              });
-                            },
-                            borderRadius: BorderRadius.circular(16),
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 48,
-                                    height: 48,
-                                    decoration: BoxDecoration(
-                                      color: _getStockBackgroundColor(product),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Center(
-                                      child: Text(
-                                        product.displayEmoji,
-                                        style: const TextStyle(fontSize: 24),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          product.name,
-                                          style: AppTextStyles.productName,
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          '₱${product.price.toStringAsFixed(2)} • ${product.quantity} in stock',
-                                          style: AppTextStyles.bodySecondary,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Icon(
-                                    isSelected
-                                        ? Icons.check_circle
-                                        : Icons.circle_outlined,
-                                    color: isSelected
-                                        ? AppColors.primaryLavender
-                                        : AppColors.secondaryText,
-                                    size: 24,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    );
-                  },
-                ),
+              IconButton(
+                tooltip: 'Remove ${product.name}',
+                icon: const Icon(Icons.close_rounded),
+                onPressed: onRemove,
               ),
-
-              // Bottom confirm button
-              if (_selectedIds.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.white,
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.lightLavender.withValues(alpha: 0.3),
-                        blurRadius: 8,
-                        offset: const Offset(0, -2),
-                      ),
-                    ],
-                  ),
-                  child: SafeArea(
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: () =>
-                            Navigator.pop(context, _getSelectedProducts()),
-                        child: Text(
-                          'Add ${_selectedIds.length} Product${_selectedIds.length > 1 ? 's' : ''}',
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
             ],
           ),
-        );
-      },
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              QuantityStepper(
+                value: item.quantity,
+                max: product.quantity,
+                onChanged: onQuantityChanged,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Text(
+                    formatPeso(item.lineTotal),
+                    textAlign: TextAlign.end,
+                    style: AppTextStyles.number,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
-  }
-
-  List<Product> _getSelectedProducts() {
-    return _availableProducts
-        .where((p) => _selectedIds.contains(p.id))
-        .toList();
-  }
-
-  Color _getStockBackgroundColor(Product product) {
-    if (product.quantity == 0) return AppColors.softPink;
-    if (product.quantity <= 10) return AppColors.softYellow;
-    return AppColors.softMint;
   }
 }

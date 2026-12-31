@@ -1,14 +1,16 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:image/image.dart' as img;
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/widgets/clay_icon.dart';
+import '../../../core/widgets/soft_card.dart';
 import '../data/ocr_service.dart';
 import 'ocr_review_screen.dart';
 
 /// Scan screen - scan supply receipts to update inventory
-/// Uses camera to capture receipt and AI (Google AI Studio or Vertex AI) for OCR
+/// Uses camera to capture receipt; [OcrService] reads it with AI and falls
+/// back to on-device ML Kit when AI is unavailable.
 class ScanScreen extends StatefulWidget {
   const ScanScreen({super.key});
 
@@ -17,6 +19,12 @@ class ScanScreen extends StatefulWidget {
 }
 
 class _ScanScreenState extends State<ScanScreen> {
+  // The picker resizes natively (fast, low memory). Decoding full-size
+  // 50–200 MP photos in Dart froze or crashed low-RAM phones.
+  // 2048 px keeps small receipt print readable for both OCR engines.
+  static const double _maxImageDimension = 2048;
+  static const int _imageQuality = 85;
+
   final ImagePicker _picker = ImagePicker();
   final OcrService _ocrService = OcrService();
   bool _isProcessing = false;
@@ -28,55 +36,30 @@ class _ScanScreenState extends State<ScanScreen> {
     _ocrService.initialize();
   }
 
-  Future<void> _pickFromCamera() async {
+  Future<void> _pickFromCamera() => _pickImage(ImageSource.camera);
+
+  Future<void> _pickFromGallery() => _pickImage(ImageSource.gallery);
+
+  Future<void> _pickImage(ImageSource source) async {
     try {
       final XFile? image = await _picker.pickImage(
-        source: ImageSource.camera,
-        imageQuality: 60,
+        source: source,
+        maxWidth: _maxImageDimension,
+        maxHeight: _maxImageDimension,
+        imageQuality: _imageQuality,
       );
-      if (image != null) {
-        final compressed = await _compressImage(File(image.path));
-        setState(() => _selectedImage = compressed);
-        await _processReceipt(compressed);
-      }
+      if (image == null || !mounted) return;
+      final file = File(image.path);
+      setState(() => _selectedImage = file);
+      await _processReceipt(file);
     } catch (e) {
-      _showError('Failed to capture image: $e');
-    }
-  }
-
-  Future<void> _pickFromGallery() async {
-    try {
-      final XFile? image = await _picker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 60,
+      debugPrint('Image pick failed: $e');
+      _showError(
+        source == ImageSource.camera
+            ? "Couldn't open the camera. Check camera permission and try again."
+            : "Couldn't open that photo. Please choose another one.",
       );
-      if (image != null) {
-        final compressed = await _compressImage(File(image.path));
-        setState(() => _selectedImage = compressed);
-        await _processReceipt(compressed);
-      }
-    } catch (e) {
-      _showError('Failed to pick image: $e');
     }
-  }
-
-  /// Compress and resize image to reduce upload size while keeping OCR accuracy
-  Future<File> _compressImage(File file) async {
-    final bytes = await file.readAsBytes();
-    final image = img.decodeImage(bytes);
-    if (image == null) return file;
-
-    // Resize to max 1024px on longest side (maintain aspect ratio), then compress to 60% quality
-    final maxDimension = 1024;
-    final width = image.width;
-    final height = image.height;
-    final resized = width > height
-        ? img.copyResize(image, width: maxDimension)
-        : img.copyResize(image, height: maxDimension);
-    final compressed = img.encodeJpg(resized, quality: 60);
-    final outFile = File('${file.path}_compressed.jpg');
-    await outFile.writeAsBytes(compressed);
-    return outFile;
   }
 
   Future<void> _processReceipt(File imageFile) async {
@@ -98,26 +81,38 @@ class _ScanScreenState extends State<ScanScreen> {
         setState(() => _isProcessing = false);
 
         // Navigate to OCR review screen
-        Navigator.push(
+        final saved = await Navigator.push<bool>(
           context,
           MaterialPageRoute(
             builder: (context) => OcrReviewScreen(
               extractedProducts: result.products,
               receiptImage: imageFile,
               rawText: result.rawText,
+              scannedOnDevice: result.source == OcrSource.onDevice,
             ),
           ),
         );
+        if (saved == true) _finishScan();
       }
     } catch (e) {
       if (mounted) {
         setState(() => _isProcessing = false);
-        _showError('Failed to process receipt: $e');
+        debugPrint('Receipt processing failed: $e');
+        _showError('Something went wrong. Please try again.');
       }
     }
   }
 
+  /// Clears the saved receipt so the same stock cannot be added twice, then
+  /// returns Home when this screen was opened from there.
+  void _finishScan() {
+    if (!mounted) return;
+    setState(() => _selectedImage = null);
+    if (Navigator.canPop(context)) Navigator.pop(context);
+  }
+
   void _showError(String message) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message), backgroundColor: AppColors.danger),
     );
@@ -142,55 +137,91 @@ class _ScanScreenState extends State<ScanScreen> {
   }
 
   Widget _buildInitialState() {
+    final textTheme = Theme.of(context).textTheme;
+
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        children: [
+          const SizedBox(height: 12),
+          const Center(
+            child: ClayIconTile(
+              ClayIcons.receipt,
+              size: 128,
+              tint: AppColors.cream,
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'Scan a supply receipt',
+            style: AppTextStyles.sectionTitle.copyWith(fontSize: 22),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'We read the products for you. You check them before anything is saved.',
+            style: AppTextStyles.bodySecondary.merge(
+              textTheme.bodySmall?.copyWith(fontSize: 14),
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 28),
+          Row(
+            children: [
+              Expanded(
+                child: _SourceCard(
+                  icon: ClayIcons.camera,
+                  label: 'Take photo',
+                  highlighted: true,
+                  onTap: _pickFromCamera,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _SourceCard(
+                  icon: ClayIcons.gallery,
+                  label: 'From gallery',
+                  onTap: _pickFromGallery,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 28),
+          const _ScanSteps(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProcessingState() {
+    final textTheme = Theme.of(context).textTheme;
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 100,
-              height: 100,
-              decoration: BoxDecoration(
-                color: AppColors.softLavender,
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: const Icon(
-                Icons.receipt_long_rounded,
-                size: 50,
-                color: AppColors.primaryLavender,
+            const ClayIconTile(
+              ClayIcons.receipt,
+              size: 112,
+              tint: AppColors.cream,
+            ),
+            const SizedBox(height: 28),
+            const SizedBox(
+              width: 160,
+              child: LinearProgressIndicator(
+                minHeight: 6,
+                borderRadius: BorderRadius.all(Radius.circular(6)),
               ),
             ),
-            const SizedBox(height: 24),
-            Text('Scan a Supply Receipt', style: AppTextStyles.sectionTitle),
-            const SizedBox(height: 8),
+            const SizedBox(height: 20),
+            Text('Reading your receipt…', style: AppTextStyles.sectionTitle),
+            const SizedBox(height: 6),
             Text(
-              'Take a photo of your supplier receipt and we\'ll\nextract the products automatically.',
-              style: AppTextStyles.bodySecondary,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 40),
-            ElevatedButton.icon(
-              onPressed: _pickFromCamera,
-              icon: const Icon(Icons.camera_alt),
-              label: const Text('Take Photo'),
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 32,
-                  vertical: 16,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: _pickFromGallery,
-              icon: const Icon(Icons.photo_library),
-              label: const Text('Choose from Gallery'),
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 32,
-                  vertical: 16,
-                ),
+              'This usually takes a few seconds.',
+              style: AppTextStyles.bodySecondary.merge(
+                textTheme.bodySmall?.copyWith(fontSize: 14),
               ),
             ),
           ],
@@ -199,64 +230,148 @@ class _ScanScreenState extends State<ScanScreen> {
     );
   }
 
-  Widget _buildProcessingState() {
-    return Center(
+  Widget _buildImagePreview() {
+    return SafeArea(
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const CircularProgressIndicator(),
-          const SizedBox(height: 24),
-          Text('Processing receipt...', style: AppTextStyles.sectionTitle),
-          const SizedBox(height: 8),
-          Text(
-            'Extracting product information',
-            style: AppTextStyles.bodySecondary,
+          Expanded(
+            child: Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                borderRadius: BorderRadius.circular(SoftCard.radius),
+                image: DecorationImage(
+                  image: FileImage(_selectedImage!),
+                  fit: BoxFit.contain,
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => setState(() => _selectedImage = null),
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Retake'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () => _processReceipt(_selectedImage!),
+                    icon: const Icon(Icons.check_rounded),
+                    label: const Text('Read it'),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildImagePreview() {
-    return Column(
-      children: [
-        Expanded(
-          child: Container(
-            width: double.infinity,
-            margin: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.lightLavender,
-              borderRadius: BorderRadius.circular(16),
-              image: DecorationImage(
-                image: FileImage(_selectedImage!),
-                fit: BoxFit.contain,
-              ),
+/// Big tappable card for choosing where the receipt photo comes from.
+class _SourceCard extends StatelessWidget {
+  final ClayIcons icon;
+  final String label;
+  final VoidCallback onTap;
+
+  /// The recommended choice gets a lavender tint.
+  final bool highlighted;
+
+  const _SourceCard({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.highlighted = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return SoftCard(
+      onTap: onTap,
+      color: highlighted ? colorScheme.primary.withValues(alpha: 0.14) : null,
+      padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 12),
+      child: Column(
+        children: [
+          ClayIcon(icon, size: 64),
+          const SizedBox(height: 12),
+          Text(
+            label,
+            style: AppTextStyles.button.copyWith(
+              fontWeight: FontWeight.w700,
+              color: highlighted ? colorScheme.primary : null,
             ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => setState(() => _selectedImage = null),
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Retake'),
-                ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Three short steps so the user knows nothing is saved without review.
+class _ScanSteps extends StatelessWidget {
+  const _ScanSteps();
+
+  static const List<String> _steps = [
+    'Snap the whole receipt, flat and well lit',
+    'Check and fix the products we found',
+    'Confirm to update your inventory',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return SoftCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('How it works', style: AppTextStyles.friendlyAccent),
+          const SizedBox(height: 12),
+          for (var i = 0; i < _steps.length; i++)
+            Padding(
+              padding: EdgeInsets.only(bottom: i == _steps.length - 1 ? 0 : 10),
+              child: Row(
+                children: [
+                  Container(
+                    width: 26,
+                    height: 26,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: colorScheme.primary.withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      '${i + 1}',
+                      style: AppTextStyles.caption.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: colorScheme.primary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      _steps[i],
+                      style: AppTextStyles.body.merge(textTheme.bodyMedium),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () => _processReceipt(_selectedImage!),
-                  icon: const Icon(Icons.check),
-                  label: const Text('Process'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+            ),
+        ],
+      ),
     );
   }
 }

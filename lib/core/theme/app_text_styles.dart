@@ -71,3 +71,10 @@ class AppTextStyles {
     fontWeight: FontWeight.w400,
   );
 }
+
+/// Softens a style for supporting text, using the current theme so it stays
+/// readable in both light and dark mode.
+extension MutedTextStyle on TextStyle {
+  TextStyle muted(BuildContext context) =>
+      copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+}

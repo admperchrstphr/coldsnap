@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_ai/firebase_ai.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
 
 /// AI-powered OCR service using Firebase AI (Vertex AI + Google AI Studio) via Gemini
 ///
@@ -12,6 +13,21 @@ import 'package:firebase_ai/firebase_ai.dart';
 ///
 /// Initialize at app startup with [initialize()] or [initializeWithGoogleAi()].
 class VertexAiOcrService {
+  static const String _modelName = 'gemini-3.5-flash-lite';
+
+  // Slow mobile data should fall back to on-device OCR instead of spinning.
+  static const Duration _requestTimeout = Duration(seconds: 45);
+
+  // Thinking tokens count against maxOutputTokens. With a small budget and a
+  // long receipt the JSON got cut off mid-way and failed to parse, so keep
+  // thinking low and leave plenty of room for the answer.
+  static final GenerationConfig _generationConfig = GenerationConfig(
+    temperature: 0.1,
+    maxOutputTokens: 8192,
+    responseMimeType: 'application/json',
+    thinkingConfig: ThinkingConfig.withThinkingLevel(ThinkingLevel.low),
+  );
+
   GenerativeModel? _model;
   bool _initialized = false;
 
@@ -21,14 +37,13 @@ class VertexAiOcrService {
   void initialize() {
     if (_initialized) return;
 
-    final vertexAI = FirebaseAI.vertexAI();
+    final vertexAI = FirebaseAI.vertexAI(
+      appCheck: FirebaseAppCheck.instance,
+      useLimitedUseAppCheckTokens: true,
+    );
     _model = vertexAI.generativeModel(
-      model: 'gemini-3.6-flash',
-      generationConfig: GenerationConfig(
-        temperature: 0.1,
-        maxOutputTokens: 4096,
-        responseMimeType: 'application/json',
-      ),
+      model: _modelName,
+      generationConfig: _generationConfig,
     );
     _initialized = true;
   }
@@ -40,14 +55,17 @@ class VertexAiOcrService {
   void initializeWithGoogleAi() {
     if (_initialized) return;
 
-    final googleAI = FirebaseAI.googleAI();
+    // Firebase rejects AI requests that carry no App Check token (HTTP 401).
+    // It also refuses this project's ordinary tokens (HTTP 403), so ask for
+    // single-use ones. Android needs App Check 19.1.0 or newer for that; see
+    // android/app/build.gradle.kts.
+    final googleAI = FirebaseAI.googleAI(
+      appCheck: FirebaseAppCheck.instance,
+      useLimitedUseAppCheckTokens: true,
+    );
     _model = googleAI.generativeModel(
-      model: 'gemini-3.6-flash',
-      generationConfig: GenerationConfig(
-        temperature: 0.1,
-        maxOutputTokens: 4096,
-        responseMimeType: 'application/json',
-      ),
+      model: _modelName,
+      generationConfig: _generationConfig,
     );
     _initialized = true;
   }
@@ -65,9 +83,14 @@ class VertexAiOcrService {
       final bytes = await imageFile.readAsBytes();
       final prompt = _buildExtractionPrompt();
 
-      final response = await _model!.generateContent([
-        Content.multi([TextPart(prompt), InlineDataPart('image/jpeg', bytes)]),
-      ]);
+      final response = await _model!
+          .generateContent([
+            Content.multi([
+              TextPart(prompt),
+              InlineDataPart(_mimeTypeFor(bytes), bytes),
+            ]),
+          ])
+          .timeout(_requestTimeout);
 
       final text = response.text;
       if (text == null || text.isEmpty) {
@@ -107,7 +130,7 @@ Return a JSON object with this exact structure:
       "confidence": "0.0 to 1.0"
     }
   ],
-  "rawText": "Full text extracted from receipt"
+  "rawText": "Receipt text, line by line (product lines only if long)"
 }
 
 Rules:
@@ -119,13 +142,17 @@ Rules:
 6. Ignore headers, footers, totals, taxes, dates, store info
 7. Only include actual ice cream products
 8. If no products found, return empty products array
+9. price is the UNIT price per item, not the line total
+10. Return only the JSON object, no markdown
 ''';
   }
 
   /// Parse the AI response into structured result
   VertexAiOcrResult _parseResponse(String jsonText) {
     try {
-      final Map<String, dynamic> data = jsonDecode(jsonText);
+      final Map<String, dynamic> data = jsonDecode(
+        _extractJsonObject(jsonText),
+      );
       final List<dynamic> productsJson = data['products'] ?? [];
       final String rawText = data['rawText'] as String? ?? '';
 
@@ -143,8 +170,8 @@ Rules:
             return VertexExtractedProduct(
               rawText: '',
               name: json['name'] as String? ?? '',
-              quantity: (json['quantity'] as num?)?.toInt() ?? 0,
-              price: (json['price'] as num?)?.toDouble(),
+              quantity: _toNum(json['quantity'])?.toInt() ?? 0,
+              price: _toNum(json['price'])?.toDouble(),
               unit: json['unit'] as String?,
               confidence: confidence,
             );
@@ -167,6 +194,41 @@ Rules:
         error: 'Failed to parse AI response: $e',
       );
     }
+  }
+
+  /// Some models wrap JSON in ```json fences or add a sentence around it.
+  String _extractJsonObject(String text) {
+    final start = text.indexOf('{');
+    final end = text.lastIndexOf('}');
+    if (start == -1 || end <= start) return text;
+    return text.substring(start, end + 1);
+  }
+
+  num? _toNum(Object? value) {
+    if (value is num) return value;
+    if (value is String) {
+      return num.tryParse(value.replaceAll(RegExp(r'[^0-9.\-]'), ''));
+    }
+    return null;
+  }
+
+  /// Gallery images on some phones are PNG/WebP even after picking.
+  String _mimeTypeFor(List<int> bytes) {
+    if (bytes.length > 4 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47) {
+      return 'image/png';
+    }
+    if (bytes.length > 12 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50) {
+      return 'image/webp';
+    }
+    return 'image/jpeg';
   }
 
   /// Close the model (cleanup)

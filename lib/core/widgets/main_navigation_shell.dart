@@ -7,6 +7,9 @@ import '../../features/auth/data/auth_repository.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
 import '../theme/app_colors.dart';
+import 'action_tile.dart';
+import 'clay_icon.dart';
+import 'soft_card.dart';
 import '../theme/app_text_styles.dart';
 
 /// Main navigation shell with bottom navigation bar
@@ -29,59 +32,48 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     _MoreScreen(),
   ];
 
+  // Order must match [_screens].
+  static const List<({ClayIcons icon, String label})> _tabs = [
+    (icon: ClayIcons.home, label: 'Home'),
+    (icon: ClayIcons.inventory, label: 'Inventory'),
+    (icon: ClayIcons.scan, label: 'Scan'),
+    (icon: ClayIcons.shipments, label: 'Shipments'),
+    (icon: ClayIcons.more, label: 'More'),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
-      body: _screens[_currentIndex],
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: colorScheme.surface,
-          boxShadow: [
-            BoxShadow(
-              color: (isDark ? Colors.black : AppColors.lightLavender).withValues(alpha: isDark ? 0.3 : 0.5),
-              blurRadius: 10,
-              offset: const Offset(0, -2),
+    // Android Back returns to Home first, and only then leaves the app.
+    return PopScope(
+      canPop: _currentIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _onTabSelected(0);
+      },
+      child: Scaffold(
+        body: _screens[_currentIndex],
+        // Floating rounded bar: sits above the page with a soft shadow.
+        bottomNavigationBar: SafeArea(
+          minimum: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            decoration: BoxDecoration(
+              color: colorScheme.surface,
+              borderRadius: BorderRadius.circular(28),
+              boxShadow: SoftCard.softShadow(isDark),
             ),
-          ],
-        ),
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _NavItem(
-                  icon: Icons.home,
-                  label: 'Home',
-                  isSelected: _currentIndex == 0,
-                  onTap: () => _onTabSelected(0),
-                ),
-                _NavItem(
-                  icon: Icons.inventory_2,
-                  label: 'Inventory',
-                  isSelected: _currentIndex == 1,
-                  onTap: () => _onTabSelected(1),
-                ),
-                _NavItem(
-                  icon: Icons.document_scanner,
-                  label: 'Scan',
-                  isSelected: _currentIndex == 2,
-                  onTap: () => _onTabSelected(2),
-                ),
-                _NavItem(
-                  icon: Icons.local_shipping,
-                  label: 'Shipments',
-                  isSelected: _currentIndex == 3,
-                  onTap: () => _onTabSelected(3),
-                ),
-                _NavItem(
-                  icon: Icons.more_horiz,
-                  label: 'More',
-                  isSelected: _currentIndex == 4,
-                  onTap: () => _onTabSelected(4),
-                ),
+                for (var i = 0; i < _tabs.length; i++)
+                  Expanded(
+                    child: _NavItem(
+                      icon: _tabs[i].icon,
+                      label: _tabs[i].label,
+                      isSelected: _currentIndex == i,
+                      onTap: () => _onTabSelected(i),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -101,7 +93,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
 /// Navigation item widget for the bottom nav bar
 class _NavItem extends StatelessWidget {
-  final IconData icon;
+  final ClayIcons icon;
   final String label;
   final bool isSelected;
   final VoidCallback onTap;
@@ -116,47 +108,89 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 24,
-              color: isSelected
-                  ? colorScheme.primary
-                  : colorScheme.onSurface.withValues(alpha: 0.6),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-                color: isSelected
-                    ? colorScheme.primary
-                    : colorScheme.onSurface.withValues(alpha: 0.6),
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            // Selected tab gets a pale lavender pill behind it.
+            color: isSelected
+                ? colorScheme.primary.withValues(alpha: 0.14)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedScale(
+                scale: isSelected ? 1.0 : 0.9,
+                duration: const Duration(milliseconds: 180),
+                child: ClayIcon(icon, size: 30, muted: !isSelected),
               ),
-            ),
-          ],
+              const SizedBox(height: 2),
+              // Shrinks a long label when the phone uses large text.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontFamily: 'Nunito',
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                    color: isSelected
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// More screen — settings, logout, and app info
+/// More screen — account, settings, notifications, and log out.
 class _MoreScreen extends StatelessWidget {
   const _MoreScreen();
 
+  Future<void> _confirmLogOut(
+    BuildContext context,
+    AuthRepository authRepository,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Log out?'),
+        content: const Text('You can sign back in any time.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Log out'),
+          ),
+        ],
+      ),
+    );
+    // AuthGate returns to LoginScreen automatically after sign-out.
+    if (confirmed == true) await authRepository.signOut();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
     final AuthRepository authRepository = AuthRepository();
     final userEmail = authRepository.currentUser?.email ?? '';
 
@@ -164,40 +198,33 @@ class _MoreScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('More')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
           children: [
-            // Account section
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(16),
-              ),
+            // Account summary
+            SoftCard(
+              padding: const EdgeInsets.all(18),
               child: Row(
                 children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: colorScheme.surface,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      Icons.person_outline_rounded,
-                      color: colorScheme.primary,
-                      size: 28,
-                    ),
+                  const ClayIconTile(
+                    ClayIcons.user,
+                    size: 60,
+                    tint: AppColors.softPink,
                   ),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Account', style: AppTextStyles.productName.merge(textTheme.titleMedium)),
+                        Text(
+                          'Signed in as',
+                          style: AppTextStyles.bodySecondary.muted(context),
+                        ),
                         const SizedBox(height: 2),
                         Text(
-                          userEmail.isNotEmpty ? userEmail : 'Signed in',
-                          style: AppTextStyles.bodySecondary.merge(textTheme.bodySmall),
+                          userEmail.isNotEmpty ? userEmail : 'ColdSnap user',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.productName,
                         ),
                       ],
                     ),
@@ -206,13 +233,14 @@ class _MoreScreen extends StatelessWidget {
               ),
             ),
 
-            const SizedBox(height: 16),
+            const SizedBox(height: 24),
+            Text('General', style: AppTextStyles.sectionTitle),
+            const SizedBox(height: 12),
 
-            // Settings tile → navigates to SettingsScreen
-            _MoreTile(
-              icon: Icons.settings_outlined,
+            ActionTile(
+              icon: ClayIcons.settings,
               title: 'Settings',
-              subtitle: 'Preferences and app settings',
+              subtitle: 'Business profile, theme, and export',
               onTap: () {
                 Navigator.push(
                   context,
@@ -220,14 +248,10 @@ class _MoreScreen extends StatelessWidget {
                 );
               },
             ),
-
-            const SizedBox(height: 12),
-
-            // Notifications tile → navigates to NotificationsScreen
-            _MoreTile(
-              icon: Icons.notifications_outlined,
+            ActionTile(
+              icon: ClayIcons.bell,
               title: 'Notifications',
-              subtitle: 'Low-stock and shipment alerts',
+              subtitle: 'Products that need restocking',
               onTap: () {
                 Navigator.push(
                   context,
@@ -238,105 +262,18 @@ class _MoreScreen extends StatelessWidget {
               },
             ),
 
-            const SizedBox(height: 24),
+            const SizedBox(height: 12),
 
-            // Logout button
-            SizedBox(
-              height: 52,
-              child: OutlinedButton(
-                onPressed: () async {
-                  await authRepository.signOut();
-                  // AuthGate will automatically navigate back to LoginScreen
-                },
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: colorScheme.error, width: 1.5),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.logout_rounded, color: colorScheme.error),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Log Out',
-                      style: AppTextStyles.button.merge(textTheme.labelLarge).copyWith(
-                        color: colorScheme.error,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            // Soft, non-alarming log out — confirmed in a dialog instead.
+            ActionTile(
+              icon: ClayIcons.logout,
+              title: 'Log out',
+              subtitle: 'Sign out of this device',
+              showChevron: false,
+              onTap: () => _confirmLogOut(context, authRepository),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// List tile for the More screen menu
-class _MoreTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback? onTap;
-
-  const _MoreTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: (isDark ? Colors.black : AppColors.lightLavender).withValues(alpha: isDark ? 0.3 : 0.3),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: ListTile(
-        leading: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: colorScheme.primaryContainer,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(icon, color: colorScheme.primary, size: 22),
-        ),
-        title: Text(title, style: AppTextStyles.productName.merge(textTheme.titleMedium)),
-        subtitle: Text(subtitle, style: AppTextStyles.bodySecondary.merge(textTheme.bodySmall)),
-        trailing: Icon(
-          Icons.arrow_forward_ios_rounded,
-          size: 16,
-          color: colorScheme.onSurface.withValues(alpha: 0.5),
-        ),
-        onTap:
-            onTap ??
-            () {
-              // Placeholder for future screens
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('$title coming soon'),
-                  backgroundColor: colorScheme.primary,
-                ),
-              );
-            },
       ),
     );
   }

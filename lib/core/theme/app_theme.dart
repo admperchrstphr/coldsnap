@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 
 /// ColdSnap theme configuration
@@ -7,23 +6,39 @@ import 'app_colors.dart';
 class AppTheme {
   AppTheme._();
 
+  // Shared shape tokens so buttons and inputs feel like one family.
+  static const double _controlRadius = 16;
+  static const double _buttonHeight = 52;
+
   static ThemeData get lightTheme => _buildTheme(ThemeMode.light);
 
   static ThemeData get darkTheme => _buildTheme(ThemeMode.dark);
 
   static ThemeData _buildTheme(ThemeMode mode) {
     final isDark = mode == ThemeMode.dark;
-    final scaffoldBg = isDark ? AppColors.darkBackground : AppColors.softLavenderBackground;
+    final scaffoldBg = isDark
+        ? AppColors.darkBackground
+        : AppColors.softLavenderBackground;
     final surface = isDark ? AppColors.darkSurface : AppColors.white;
-    final surfaceVariant = isDark ? AppColors.darkSurfaceVariant : AppColors.softLavender;
-    final primary = isDark ? AppColors.darkThemePrimary : AppColors.primaryLavender;
+    final surfaceVariant = isDark
+        ? AppColors.darkSurfaceVariant
+        : AppColors.softLavender;
+    final primary = isDark
+        ? AppColors.darkThemePrimary
+        : AppColors.actionLavender;
     final onPrimary = isDark ? AppColors.darkBackground : AppColors.white;
     final onSurface = isDark ? AppColors.darkText : AppColors.primaryText;
     final onSecondary = isDark ? AppColors.darkText : AppColors.primaryText;
-    final secondaryText = isDark ? AppColors.darkSecondaryText : AppColors.secondaryText;
-    final divider = isDark ? AppColors.darkSurfaceVariant : AppColors.lightLavender;
+    final secondaryText = isDark
+        ? AppColors.darkSecondaryText
+        : AppColors.secondaryText;
+    final divider = isDark
+        ? AppColors.darkSurfaceVariant
+        : AppColors.lightLavender;
     final inputFill = isDark ? AppColors.darkSurface : AppColors.white;
-    final inputBorder = isDark ? AppColors.darkSurfaceVariant : AppColors.lightLavender;
+    final inputBorder = isDark
+        ? AppColors.darkSurfaceVariant
+        : AppColors.lightLavender;
 
     // Build text theme that adapts to light/dark
     final textTheme = _buildTextTheme(isDark, onSurface, secondaryText);
@@ -38,33 +53,40 @@ class AppTheme {
         primary: primary,
         secondary: surfaceVariant,
         surface: surface,
-        error: AppColors.danger,
+        error: isDark ? AppColors.danger : AppColors.dangerText,
         onPrimary: onPrimary,
         onSecondary: onSecondary,
         onSurface: onSurface,
-        onError: AppColors.white,
+        onSurfaceVariant: secondaryText,
+        onError: isDark ? AppColors.darkBackground : AppColors.white,
       ),
       textTheme: textTheme,
       appBarTheme: AppBarTheme(
         backgroundColor: scaffoldBg,
         foregroundColor: onSurface,
         elevation: 0,
-        centerTitle: true,
-        titleTextStyle: textTheme.headlineMedium,
+        // Keep the bar flat when content scrolls under it.
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
+        centerTitle: false,
+        titleTextStyle: textTheme.headlineSmall?.copyWith(
+          fontWeight: FontWeight.w800,
+        ),
       ),
       cardTheme: CardThemeData(
         color: surface,
-        elevation: 2,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: primary,
           foregroundColor: onPrimary,
-          elevation: 2,
+          elevation: 0,
+          minimumSize: const Size(0, _buttonHeight),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(_controlRadius),
           ),
           textStyle: textTheme.labelLarge,
         ),
@@ -73,9 +95,10 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: primary,
           side: BorderSide(color: primary, width: 1.5),
+          minimumSize: const Size(0, _buttonHeight),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(_controlRadius),
           ),
           textStyle: textTheme.labelLarge,
         ),
@@ -88,84 +111,142 @@ class AppTheme {
           vertical: 16,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(_controlRadius),
           borderSide: BorderSide(color: inputBorder),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(_controlRadius),
           borderSide: BorderSide(color: inputBorder),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(
-            color: primary,
-            width: 2,
-          ),
+          borderRadius: BorderRadius.circular(_controlRadius),
+          borderSide: BorderSide(color: primary, width: 2),
         ),
         hintStyle: textTheme.bodySmall?.copyWith(color: secondaryText),
         labelStyle: textTheme.bodyMedium?.copyWith(color: secondaryText),
       ),
-      dividerTheme: DividerThemeData(
-        color: divider,
-        thickness: 1,
+      dividerTheme: DividerThemeData(color: divider, thickness: 1),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: primary,
+        foregroundColor: onPrimary,
+        elevation: 2,
+        highlightElevation: 4,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(_controlRadius + 4),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(_controlRadius),
+        ),
       ),
     );
   }
 
-  static TextTheme _buildTextTheme(bool isDark, Color onSurface, Color secondaryText) {
+  static TextTheme _buildTextTheme(
+    bool isDark,
+    Color onSurface,
+    Color secondaryText,
+  ) {
     final Color primaryTextColor = onSurface;
     final Color secondaryTextColor = secondaryText;
 
     return TextTheme(
       // Display styles
-      displayLarge: GoogleFonts.nunito(
-        fontSize: 57, fontWeight: FontWeight.w400, color: primaryTextColor,
+      displayLarge: TextStyle(
+        fontFamily: 'Nunito',
+        fontSize: 57,
+        fontWeight: FontWeight.w400,
+        color: primaryTextColor,
       ),
-      displayMedium: GoogleFonts.nunito(
-        fontSize: 45, fontWeight: FontWeight.w400, color: primaryTextColor,
+      displayMedium: TextStyle(
+        fontFamily: 'Nunito',
+        fontSize: 45,
+        fontWeight: FontWeight.w400,
+        color: primaryTextColor,
       ),
-      displaySmall: GoogleFonts.nunito(
-        fontSize: 36, fontWeight: FontWeight.w400, color: primaryTextColor,
+      displaySmall: TextStyle(
+        fontFamily: 'Nunito',
+        fontSize: 36,
+        fontWeight: FontWeight.w400,
+        color: primaryTextColor,
       ),
       // Headline styles
-      headlineLarge: GoogleFonts.nunito(
-        fontSize: 32, fontWeight: FontWeight.w700, color: primaryTextColor,
+      headlineLarge: TextStyle(
+        fontFamily: 'Nunito',
+        fontSize: 32,
+        fontWeight: FontWeight.w700,
+        color: primaryTextColor,
       ),
-      headlineMedium: GoogleFonts.nunito(
-        fontSize: 28, fontWeight: FontWeight.w700, color: primaryTextColor,
+      headlineMedium: TextStyle(
+        fontFamily: 'Nunito',
+        fontSize: 28,
+        fontWeight: FontWeight.w700,
+        color: primaryTextColor,
       ),
-      headlineSmall: GoogleFonts.nunito(
-        fontSize: 24, fontWeight: FontWeight.w600, color: primaryTextColor,
+      headlineSmall: TextStyle(
+        fontFamily: 'Nunito',
+        fontSize: 24,
+        fontWeight: FontWeight.w600,
+        color: primaryTextColor,
       ),
       // Title styles
-      titleLarge: GoogleFonts.nunito(
-        fontSize: 22, fontWeight: FontWeight.w600, color: primaryTextColor,
+      titleLarge: TextStyle(
+        fontFamily: 'Nunito',
+        fontSize: 22,
+        fontWeight: FontWeight.w600,
+        color: primaryTextColor,
       ),
-      titleMedium: GoogleFonts.nunito(
-        fontSize: 16, fontWeight: FontWeight.w600, color: primaryTextColor,
+      titleMedium: TextStyle(
+        fontFamily: 'Nunito',
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        color: primaryTextColor,
       ),
-      titleSmall: GoogleFonts.nunito(
-        fontSize: 14, fontWeight: FontWeight.w600, color: primaryTextColor,
+      titleSmall: TextStyle(
+        fontFamily: 'Nunito',
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: primaryTextColor,
       ),
       // Body styles
-      bodyLarge: GoogleFonts.nunito(
-        fontSize: 16, fontWeight: FontWeight.w400, color: primaryTextColor,
+      bodyLarge: TextStyle(
+        fontFamily: 'Nunito',
+        fontSize: 16,
+        fontWeight: FontWeight.w400,
+        color: primaryTextColor,
       ),
-      bodyMedium: GoogleFonts.nunito(
-        fontSize: 14, fontWeight: FontWeight.w400, color: primaryTextColor,
+      bodyMedium: TextStyle(
+        fontFamily: 'Nunito',
+        fontSize: 14,
+        fontWeight: FontWeight.w400,
+        color: primaryTextColor,
       ),
-      bodySmall: GoogleFonts.nunito(
-        fontSize: 12, fontWeight: FontWeight.w400, color: secondaryTextColor,
+      bodySmall: TextStyle(
+        fontFamily: 'Nunito',
+        fontSize: 12,
+        fontWeight: FontWeight.w400,
+        color: secondaryTextColor,
       ),
       // Label styles
-      labelLarge: GoogleFonts.nunito(
-        fontSize: 16, fontWeight: FontWeight.w600, color: primaryTextColor,
+      labelLarge: TextStyle(
+        fontFamily: 'Nunito',
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        color: primaryTextColor,
       ),
-      labelMedium: GoogleFonts.nunito(
-        fontSize: 14, fontWeight: FontWeight.w500, color: primaryTextColor,
+      labelMedium: TextStyle(
+        fontFamily: 'Nunito',
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
+        color: primaryTextColor,
       ),
-      labelSmall: GoogleFonts.nunito(
-        fontSize: 12, fontWeight: FontWeight.w500, color: secondaryTextColor,
+      labelSmall: TextStyle(
+        fontFamily: 'Nunito',
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
+        color: secondaryTextColor,
       ),
     );
   }

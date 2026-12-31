@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/coldsnap_logo.dart';
 import '../../../core/widgets/main_navigation_shell.dart';
 import '../data/auth_repository.dart';
 import 'login_screen.dart';
@@ -14,15 +14,21 @@ import 'login_screen.dart';
 ///   FirebaseAuth.authStateChanges → StreamBuilder
 ///     ├─ null  → LoginScreen
 ///     └─ User  → MainNavigationShell
-class AuthGate extends StatelessWidget {
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final authRepository = AuthRepository();
+  State<AuthGate> createState() => _AuthGateState();
+}
 
+class _AuthGateState extends State<AuthGate> {
+  // Created once, so a rebuild (e.g. a theme change) does not restart it.
+  late final Stream<User?> _authState = AuthRepository().authStateChanges;
+
+  @override
+  Widget build(BuildContext context) {
     return StreamBuilder<User?>(
-      stream: authRepository.authStateChanges,
+      stream: _authState,
       builder: (context, snapshot) {
         // While waiting for auth state to resolve
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -47,20 +53,14 @@ class _SplashLoader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.softLavenderBackground,
+    return const Scaffold(
       body: Center(
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Image.asset(
-              'assets/coldsnap.png',
-              width: 100,
-              height: 100,
-              fit: BoxFit.contain,
-            ),
-            const SizedBox(height: 24),
-            const CircularProgressIndicator(color: AppColors.primaryLavender),
+            ColdSnapLogo(),
+            SizedBox(height: 24),
+            CircularProgressIndicator(),
           ],
         ),
       ),

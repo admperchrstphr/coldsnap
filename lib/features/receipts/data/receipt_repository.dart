@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../../../core/utils/firestore_write.dart';
 import '../../../models/shipment.dart';
 
 /// Repository for accessing receipts from Firestore.
@@ -15,7 +16,10 @@ class ReceiptRepository {
     : _firestore = firestore ?? FirebaseFirestore.instance,
       _auth = auth ?? FirebaseAuth.instance;
 
-  /// Stream all receipts (completed shipments) in real-time for the current user, ordered by date descending.
+  /// Stream all receipts (completed shipments), newest first.
+  ///
+  /// Status is checked here instead of in the query, because filtering by
+  /// status and sorting by date together needs an extra Firestore index.
   Stream<List<Shipment>> watchReceipts() {
     final user = _auth.currentUser;
     if (user == null) {
@@ -25,12 +29,13 @@ class ReceiptRepository {
         .collection('users')
         .doc(user.uid)
         .collection(_collection)
-        .where('status', isEqualTo: 'completed')
         .orderBy('shipmentDate', descending: true)
         .snapshots()
         .map(
-          (snapshot) =>
-              snapshot.docs.map((doc) => Shipment.fromFirestore(doc)).toList(),
+          (snapshot) => snapshot.docs
+              .map((doc) => Shipment.fromFirestore(doc))
+              .where((shipment) => shipment.status == ShipmentStatus.completed)
+              .toList(),
         );
   }
 
@@ -101,14 +106,16 @@ class ReceiptRepository {
     if (user == null) {
       throw StateError('No authenticated user. Please sign in first.');
     }
-    await _firestore
-        .collection('users')
-        .doc(user.uid)
-        .collection(_collection)
-        .doc(id)
-        .update({
-      'status': 'cancelled',
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    await settleWrite(
+      _firestore
+          .collection('users')
+          .doc(user.uid)
+          .collection(_collection)
+          .doc(id)
+          .update({
+            'status': 'cancelled',
+            'updatedAt': FieldValue.serverTimestamp(),
+          }),
+    );
   }
 }

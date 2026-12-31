@@ -48,6 +48,18 @@ class AuthRepository {
     }
   }
 
+  /// Emails a password reset link.
+  /// Throws [AuthException] when the request cannot be sent.
+  Future<void> sendPasswordReset(String email) async {
+    try {
+      await _auth.sendPasswordResetEmail(email: email.trim());
+    } on FirebaseAuthException catch (e) {
+      // Do not reveal whether an email address has an account.
+      if (e.code == 'user-not-found') return;
+      throw AuthException(_mapFirebaseError(e));
+    }
+  }
+
   /// Sign out the current user.
   Future<void> signOut() async {
     await _auth.signOut();
@@ -70,10 +82,12 @@ class AuthRepository {
         return 'Please enter a valid email address.';
       case 'network-request-failed':
         return 'Network error. Check your connection.';
+      case 'user-disabled':
+        return 'This account has been disabled.';
       case 'too-many-requests':
         return 'Too many attempts. Try again later.';
       default:
-        return e.message ?? 'Authentication failed.';
+        return 'Something went wrong. Please try again.';
     }
   }
 }

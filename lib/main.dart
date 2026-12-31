@@ -1,13 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'firebase_options.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
-import 'features/scan_receipt/data/ocr_service.dart';
 import 'features/splash/presentation/splash_screen.dart';
-
-final OcrService ocrService = OcrService();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -15,15 +13,23 @@ Future<void> main() async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   // Initialize App Check for security (required for Firebase AI / Vertex AI)
-  // Note: For development, use the debug provider. For production, use
-  // Play Integrity (Android) and DeviceCheck/App Attest (iOS)
-  await FirebaseAppCheck.instance.activate(
-    providerAndroid: const AndroidDebugProvider(),
-    providerApple: const AppleDebugProvider(),
-  );
-
-  // Initialize OCR service (Google AI Studio or Vertex AI based on AppConstants)
-  ocrService.initialize();
+  // Debug builds use the debug provider, which only works on phones whose
+  // token is registered in the Firebase console. Release builds must use
+  // Play Integrity / DeviceCheck, or AI scanning fails on every other phone.
+  // A failure here (e.g. phone without Google Play services) must not stop
+  // the app from opening, so it is caught and logged.
+  try {
+    await FirebaseAppCheck.instance.activate(
+      providerAndroid: kDebugMode
+          ? const AndroidDebugProvider()
+          : const AndroidPlayIntegrityProvider(),
+      providerApple: kDebugMode
+          ? const AppleDebugProvider()
+          : const AppleDeviceCheckProvider(),
+    );
+  } catch (e) {
+    debugPrint('App Check activation failed: $e');
+  }
 
   // Initialize theme controller (singleton)
   final themeController = ThemeController.instance;

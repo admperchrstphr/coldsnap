@@ -1,349 +1,234 @@
 import 'dart:typed_data';
 
-import 'package:intl/intl.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
+import '../../../core/utils/formatters.dart';
 import '../../../models/shipment.dart';
+import '../../settings/data/settings_repository.dart';
 
-/// Service to generate professional PDF receipts for ColdSnap shipments.
+/// Builds the PDF receipt for a shipment, and shares or prints it.
 ///
-/// This keeps PDF generation logic out of the UI and centralizes the
-/// receipt layout in one reusable place.
+/// Business details come from Settings. Change the layout in
+/// [generateReceiptPdf]; change the colors just below.
 class ReceiptPdfService {
-  /// Builds a PDF document for the given shipment.
-  ///
-  /// Returns raw PDF bytes ready to be saved, shared, or printed.
+  static const PdfColor _accent = PdfColor.fromInt(0xFF6F4E8C);
+  static const PdfColor _muted = PdfColor.fromInt(0xFF6F6875);
+  static const PdfColor _line = PdfColor.fromInt(0xFFDDD3EA);
+  static const PdfColor _tint = PdfColor.fromInt(0xFFF8F6FC);
+
+  final SettingsRepository _settingsRepository;
+
+  ReceiptPdfService({SettingsRepository? settingsRepository})
+    : _settingsRepository = settingsRepository ?? SettingsRepository();
+
+  /// Opens the system share sheet with the receipt attached.
+  Future<void> shareReceipt(Shipment shipment) async {
+    await Printing.sharePdf(
+      bytes: await generateReceiptPdf(shipment),
+      filename: _fileName(shipment),
+    );
+  }
+
+  /// Opens the system print screen, which can also save the receipt as a PDF.
+  Future<void> printReceipt(Shipment shipment) async {
+    final bytes = await generateReceiptPdf(shipment);
+    await Printing.layoutPdf(
+      name: _fileName(shipment),
+      onLayout: (_) async => bytes,
+    );
+  }
+
+  String _fileName(Shipment shipment) =>
+      '${formatReceiptNumber(shipment.id, shipment.shipmentDate)}.pdf';
+
+  /// Returns the receipt as PDF bytes. Long receipts continue on more pages.
   Future<Uint8List> generateReceiptPdf(Shipment shipment) async {
-    final pdf = pw.Document();
+    final settings = await _settingsRepository.loadSettings();
+    final logo = await rootBundle.loadString(
+      'assets/brand/coldsnap_mark_lavender.svg',
+    );
+    // The PDF format's built-in fonts have no peso sign, so embed Nunito.
+    final theme = pw.ThemeData.withFont(
+      base: pw.Font.ttf(
+        await rootBundle.load('assets/fonts/Nunito-Regular.ttf'),
+      ),
+      bold: pw.Font.ttf(await rootBundle.load('assets/fonts/Nunito-Bold.ttf')),
+    );
+    final number = formatReceiptNumber(shipment.id, shipment.shipmentDate);
 
-    // Use built-in Helvetica fonts (standard PDF fonts, no extra dependency)
-    final font = pw.Font.helvetica();
-    final fontBold = pw.Font.helveticaBold();
-
+    final pdf = pw.Document(title: 'Receipt $number');
     pdf.addPage(
-      pw.Page(
+      pw.MultiPage(
+        theme: theme,
         pageFormat: PdfPageFormat.a4,
-        build: (context) {
-          return pw.Padding(
-            padding: const pw.EdgeInsets.all(32),
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                // Header: ColdSnap branding
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        pw.Text(
-                          'ColdSnap',
-                          style: pw.TextStyle(
-                            font: fontBold,
-                            fontSize: 24,
-                            color: PdfColors.purple800,
-                          ),
-                        ),
-                        pw.Text(
-                          'Ice Cream Supplier',
-                          style: pw.TextStyle(
-                            font: font,
-                            fontSize: 12,
-                            color: PdfColors.grey700,
-                          ),
-                        ),
-                      ],
-                    ),
-                    pw.Container(
-                      width: 48,
-                      height: 48,
-                      decoration: pw.BoxDecoration(
-                        color: PdfColors.purple100,
-                        borderRadius: pw.BorderRadius.circular(12),
-                      ),
-                      child: pw.Center(
-                        child: pw.Text(
-                          '❄',
-                          style: pw.TextStyle(
-                            fontSize: 24,
-                            color: PdfColors.purple800,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-
-                pw.SizedBox(height: 24),
-
-                // Receipt info + date
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        pw.Text(
-                          'Receipt',
-                          style: pw.TextStyle(font: fontBold, fontSize: 16),
-                        ),
-                        pw.Text(
-                          '#${_generateReceiptNumber(shipment)}',
-                          style: pw.TextStyle(
-                            font: font,
-                            fontSize: 12,
-                            color: PdfColors.grey700,
-                          ),
-                        ),
-                      ],
-                    ),
-                    pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.end,
-                      children: [
-                        pw.Text(
-                          DateFormat(
-                            'MMM d, yyyy',
-                          ).format(shipment.shipmentDate),
-                          style: pw.TextStyle(font: font, fontSize: 12),
-                        ),
-                        pw.Text(
-                          DateFormat('h:mm a').format(shipment.shipmentDate),
-                          style: pw.TextStyle(
-                            font: font,
-                            fontSize: 12,
-                            color: PdfColors.grey700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-
-                pw.SizedBox(height: 24),
-
-                // Customer
-                pw.Container(
-                  width: double.infinity,
-                  padding: const pw.EdgeInsets.all(12),
-                  decoration: pw.BoxDecoration(
-                    color: PdfColors.purple50,
-                    borderRadius: pw.BorderRadius.circular(8),
-                  ),
-                  child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(
-                        'Bill To:',
-                        style: pw.TextStyle(
-                          font: font,
-                          fontSize: 10,
-                          color: PdfColors.grey700,
-                        ),
-                      ),
-                      pw.SizedBox(height: 4),
-                      pw.Text(
-                        shipment.customerName,
-                        style: pw.TextStyle(font: fontBold, fontSize: 14),
-                      ),
-                    ],
-                  ),
-                ),
-
-                pw.SizedBox(height: 24),
-
-                // Items table header
-                pw.Row(
-                  children: [
-                    pw.Expanded(
-                      flex: 4,
-                      child: pw.Text(
-                        'Product',
-                        style: pw.TextStyle(font: fontBold, fontSize: 12),
-                      ),
-                    ),
-                    pw.Expanded(
-                      flex: 1,
-                      child: pw.Text(
-                        'Qty',
-                        style: pw.TextStyle(font: fontBold, fontSize: 12),
-                        textAlign: pw.TextAlign.center,
-                      ),
-                    ),
-                    pw.Expanded(
-                      flex: 2,
-                      child: pw.Text(
-                        'Price',
-                        style: pw.TextStyle(font: fontBold, fontSize: 12),
-                        textAlign: pw.TextAlign.right,
-                      ),
-                    ),
-                    pw.Expanded(
-                      flex: 2,
-                      child: pw.Text(
-                        'Total',
-                        style: pw.TextStyle(font: fontBold, fontSize: 12),
-                        textAlign: pw.TextAlign.right,
-                      ),
-                    ),
-                  ],
-                ),
-
-                pw.Divider(color: PdfColors.grey400),
-                pw.SizedBox(height: 8),
-
-                // Items
-                ...shipment.items.map(
-                  (item) => pw.Padding(
-                    padding: const pw.EdgeInsets.symmetric(vertical: 6),
-                    child: pw.Row(
-                      children: [
-                        pw.Expanded(
-                          flex: 4,
-                          child: pw.Text(
-                            item.product.name,
-                            style: pw.TextStyle(font: font, fontSize: 12),
-                          ),
-                        ),
-                        pw.Expanded(
-                          flex: 1,
-                          child: pw.Text(
-                            '${item.quantity}',
-                            style: pw.TextStyle(font: font, fontSize: 12),
-                            textAlign: pw.TextAlign.center,
-                          ),
-                        ),
-                        pw.Expanded(
-                          flex: 2,
-                          child: pw.Text(
-                            '₱${item.product.price.toStringAsFixed(2)}',
-                            style: pw.TextStyle(font: font, fontSize: 12),
-                            textAlign: pw.TextAlign.right,
-                          ),
-                        ),
-                        pw.Expanded(
-                          flex: 2,
-                          child: pw.Text(
-                            '₱${(item.product.price * item.quantity).toStringAsFixed(2)}',
-                            style: pw.TextStyle(font: font, fontSize: 12),
-                            textAlign: pw.TextAlign.right,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                pw.SizedBox(height: 16),
-                pw.Divider(color: PdfColors.grey400),
-                pw.SizedBox(height: 8),
-
-                // Totals
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Text(
-                      'Subtotal',
-                      style: pw.TextStyle(font: font, fontSize: 12),
-                    ),
-                    pw.Text(
-                      '₱${shipment.totalAmount.toStringAsFixed(2)}',
-                      style: pw.TextStyle(font: font, fontSize: 12),
-                    ),
-                  ],
-                ),
-                pw.SizedBox(height: 4),
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Text(
-                      'Tax (0%)',
-                      style: pw.TextStyle(font: font, fontSize: 12),
-                    ),
-                    pw.Text(
-                      '₱0.00',
-                      style: pw.TextStyle(font: font, fontSize: 12),
-                    ),
-                  ],
-                ),
-                pw.SizedBox(height: 8),
-                pw.Divider(color: PdfColors.grey400),
-                pw.SizedBox(height: 8),
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Text(
-                      'Total',
-                      style: pw.TextStyle(
-                        font: fontBold,
-                        fontSize: 16,
-                        color: PdfColors.purple800,
-                      ),
-                    ),
-                    pw.Text(
-                      '₱${shipment.totalAmount.toStringAsFixed(2)}',
-                      style: pw.TextStyle(
-                        font: fontBold,
-                        fontSize: 16,
-                        color: PdfColors.purple800,
-                      ),
-                    ),
-                  ],
-                ),
-
-                pw.Spacer(),
-
-                // Footer
-                pw.Center(
-                  child: pw.Column(
-                    children: [
-                      pw.Text(
-                        'Thank you for your business!',
-                        style: pw.TextStyle(
-                          font: fontBold,
-                          fontSize: 12,
-                          color: PdfColors.purple800,
-                        ),
-                      ),
-                      pw.SizedBox(height: 4),
-                      pw.Text(
-                        'ColdSnap Ice Cream Supply',
-                        style: pw.TextStyle(
-                          font: font,
-                          fontSize: 10,
-                          color: PdfColors.grey700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+        margin: const pw.EdgeInsets.all(48),
+        footer: (context) => pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text('Thank you for your business!', style: _mutedText),
+            pw.Text(
+              'Page ${context.pageNumber} of ${context.pagesCount}',
+              style: _mutedText,
             ),
-          );
-        },
+          ],
+        ),
+        build: (_) => [
+          _buildBusinessHeader(settings, logo),
+          pw.SizedBox(height: 28),
+          _buildReceiptInfo(shipment, number),
+          pw.SizedBox(height: 24),
+          _buildItemsTable(shipment),
+          pw.SizedBox(height: 16),
+          _buildTotal(shipment.totalAmount),
+          pw.SizedBox(height: 24),
+        ],
       ),
     );
-
     return pdf.save();
   }
 
-  /// Generates a stable receipt number from shipment data.
-  String _generateReceiptNumber(Shipment shipment) {
-    final date = shipment.shipmentDate;
-    final suffix = shipment.id.isNotEmpty
-        ? shipment.id.substring(0, shipment.id.length.clamp(0, 6))
-        : date.millisecondsSinceEpoch.toString().substring(8);
-    return 'CS-${date.year}${date.month.toString().padLeft(2, '0')}${date.day.toString().padLeft(2, '0')}-$suffix';
+  static const pw.TextStyle _mutedText = pw.TextStyle(
+    fontSize: 10,
+    color: _muted,
+  );
+
+  pw.Widget _buildBusinessHeader(AppSettings settings, String logo) {
+    final name = settings.businessName.trim();
+    final contactLines = [
+      settings.businessAddress.trim(),
+      settings.businessPhone.trim(),
+      settings.businessEmail.trim(),
+    ].where((line) => line.isNotEmpty);
+
+    return pw.Row(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.SvgImage(svg: logo, width: 48, height: 48),
+        pw.SizedBox(width: 12),
+        pw.Expanded(
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Text(
+                name.isEmpty ? 'ColdSnap' : name,
+                style: pw.TextStyle(
+                  fontSize: 22,
+                  fontWeight: pw.FontWeight.bold,
+                  color: _accent,
+                ),
+              ),
+              for (final line in contactLines) pw.Text(line, style: _mutedText),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
-  /// Opens the system print/share sheet for the receipt PDF.
-  Future<void> shareReceipt(Shipment shipment) async {
-    final bytes = await generateReceiptPdf(shipment);
-    await Printing.sharePdf(
-      bytes: bytes,
-      filename:
-          'coldsnap-receipt-${shipment.id.isNotEmpty ? shipment.id : "preview"}.pdf',
+  pw.Widget _buildReceiptInfo(Shipment shipment, String number) {
+    return pw.Container(
+      padding: const pw.EdgeInsets.all(16),
+      decoration: pw.BoxDecoration(
+        color: _tint,
+        borderRadius: pw.BorderRadius.circular(12),
+      ),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Expanded(
+            child: _buildLabelled('Billed to', shipment.customerName),
+          ),
+          pw.SizedBox(width: 16),
+          pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.end,
+            children: [
+              _buildLabelled('Receipt', number, alignEnd: true),
+              pw.SizedBox(height: 8),
+              _buildLabelled(
+                'Date',
+                formatDate(shipment.shipmentDate),
+                alignEnd: true,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  pw.Widget _buildLabelled(
+    String label,
+    String value, {
+    bool alignEnd = false,
+  }) {
+    return pw.Column(
+      crossAxisAlignment: alignEnd
+          ? pw.CrossAxisAlignment.end
+          : pw.CrossAxisAlignment.start,
+      children: [
+        pw.Text(label, style: _mutedText),
+        pw.Text(
+          value,
+          style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+        ),
+      ],
+    );
+  }
+
+  pw.Widget _buildItemsTable(Shipment shipment) {
+    return pw.TableHelper.fromTextArray(
+      headers: ['Product', 'Qty', 'Price', 'Amount'],
+      data: [
+        for (final item in shipment.items)
+          [
+            item.product.name,
+            '${item.quantity}',
+            formatPeso(item.product.price),
+            formatPeso(item.lineTotal),
+          ],
+      ],
+      border: const pw.TableBorder(
+        horizontalInside: pw.BorderSide(color: _line, width: 0.5),
+        bottom: pw.BorderSide(color: _line),
+      ),
+      headerStyle: pw.TextStyle(
+        fontSize: 11,
+        fontWeight: pw.FontWeight.bold,
+        color: _accent,
+      ),
+      cellStyle: const pw.TextStyle(fontSize: 11),
+      cellPadding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      columnWidths: const {
+        0: pw.FlexColumnWidth(4),
+        1: pw.FlexColumnWidth(),
+        2: pw.FlexColumnWidth(2),
+        3: pw.FlexColumnWidth(2),
+      },
+      cellAlignments: const {
+        0: pw.Alignment.centerLeft,
+        1: pw.Alignment.centerRight,
+        2: pw.Alignment.centerRight,
+        3: pw.Alignment.centerRight,
+      },
+    );
+  }
+
+  pw.Widget _buildTotal(double amount) {
+    final style = pw.TextStyle(
+      fontSize: 18,
+      fontWeight: pw.FontWeight.bold,
+      color: _accent,
+    );
+    return pw.Row(
+      mainAxisAlignment: pw.MainAxisAlignment.end,
+      children: [
+        pw.Text('Total', style: style),
+        pw.SizedBox(width: 24),
+        pw.Text(formatPeso(amount), style: style),
+      ],
     );
   }
 }

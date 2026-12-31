@@ -45,7 +45,8 @@ class Product {
     if (nameLower.contains('vanilla')) {
       return '🍦';
     }
-    if (nameLower.contains('strawberry') || nameLower.contains('strawberries')) {
+    if (nameLower.contains('strawberry') ||
+        nameLower.contains('strawberries')) {
       return '🍓';
     }
     if (nameLower.contains('mango')) {

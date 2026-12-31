@@ -1,6 +1,18 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../../../core/utils/firestore_write.dart';
 import '../../../models/shipment.dart';
+
+/// Thrown when a shipment asks for more boxes than are in stock.
+class InsufficientStockException implements Exception {
+  final String productName;
+  final int available;
+
+  const InsufficientStockException(this.productName, this.available);
+
+  @override
+  String toString() => 'Only $available of "$productName" in stock';
+}
 
 /// Repository for managing shipments in Firestore
 /// Handles CRUD operations and real-time streaming of shipment data
@@ -46,25 +58,49 @@ class ShipmentRepository {
     return Shipment.fromFirestore(doc);
   }
 
-  /// Add a new shipment to Firestore for the current user
-  Future<Shipment> addShipment(Shipment shipment) async {
+  /// Saves a shipment and takes its boxes out of stock in one step.
+  ///
+  /// Both changes share one batch, so there is never a shipment without its
+  /// stock change or the other way round. A batch (unlike a transaction) also
+  /// works offline. Throws [InsufficientStockException] and changes nothing
+  /// when stock is too low. A product that reaches 0 leaves the inventory,
+  /// matching ProductRepository.updateQuantity.
+  Future<Shipment> createShipment(Shipment shipment) async {
     final user = _auth.currentUser;
     if (user == null) {
       throw StateError('No authenticated user. Please sign in first.');
     }
+    final userDoc = _firestore.collection('users').doc(user.uid);
+    final products = userDoc.collection('products');
+    final batch = _firestore.batch();
+
+    for (final item in shipment.items) {
+      final productRef = products.doc(item.product.id);
+      final data = (await productRef.get()).data();
+      final available = (data?['quantity'] as num?)?.toInt() ?? 0;
+      if (item.quantity > available) {
+        throw InsufficientStockException(item.product.name, available);
+      }
+      if (item.quantity == available) {
+        batch.delete(productRef);
+      } else {
+        batch.update(productRef, {
+          'quantity': FieldValue.increment(-item.quantity),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+    }
+
     final now = DateTime.now();
-    final shipmentWithTimestamps = shipment.copyWith(
+    final shipmentRef = userDoc.collection(_collection).doc();
+    final saved = shipment.copyWith(
+      id: shipmentRef.id,
       createdAt: now,
       updatedAt: now,
     );
-
-    final docRef = await _firestore
-        .collection('users')
-        .doc(user.uid)
-        .collection(_collection)
-        .add(shipmentWithTimestamps.toFirestore());
-
-    return shipmentWithTimestamps.copyWith(id: docRef.id);
+    batch.set(shipmentRef, saved.toFirestore());
+    await settleWrite(batch.commit());
+    return saved;
   }
 
   /// Update an existing shipment for the current user
@@ -74,12 +110,14 @@ class ShipmentRepository {
       throw StateError('No authenticated user. Please sign in first.');
     }
     final shipmentWithTimestamp = shipment.copyWith(updatedAt: DateTime.now());
-    await _firestore
-        .collection('users')
-        .doc(user.uid)
-        .collection(_collection)
-        .doc(shipment.id)
-        .update(shipmentWithTimestamp.toFirestore());
+    await settleWrite(
+      _firestore
+          .collection('users')
+          .doc(user.uid)
+          .collection(_collection)
+          .doc(shipment.id)
+          .update(shipmentWithTimestamp.toFirestore()),
+    );
   }
 
   /// Delete a shipment for the current user
@@ -88,12 +126,14 @@ class ShipmentRepository {
     if (user == null) {
       throw StateError('No authenticated user. Please sign in first.');
     }
-    await _firestore
-        .collection('users')
-        .doc(user.uid)
-        .collection(_collection)
-        .doc(id)
-        .delete();
+    await settleWrite(
+      _firestore
+          .collection('users')
+          .doc(user.uid)
+          .collection(_collection)
+          .doc(id)
+          .delete(),
+    );
   }
 
   /// Stream shipments by customer name for the current user
